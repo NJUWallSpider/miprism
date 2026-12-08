@@ -1,0 +1,22 @@
+schema_version = 1
+name = "smoke-comparison"
+
+[instances]
+suite = "smoke"
+
+[benchmark]
+threads = [1, 2]
+seeds = [0, 42]
+time_limit = 60
+memory_limit = "4GiB"
+relative_gap = 0.0001
+
+[execution]
+jobs = 2
+container = false
+
+[[solvers]]
+name = "highs"
+
+[solvers.parameters]
+presolve = "on"

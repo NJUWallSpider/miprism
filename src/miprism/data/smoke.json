@@ -1,0 +1,33 @@
+{
+  "id": "smoke",
+  "version": 1,
+  "name": "Smoke",
+  "source": "bundled with miprism",
+  "instances": [
+    {
+      "name": "binary-choice",
+      "bytes": 220,
+      "sha256": "6235002ae47339733677f8d2cc30a1e18a2ff1581b3e6a471fd25d5ca88a139f"
+    },
+    {
+      "name": "infeasible",
+      "bytes": 159,
+      "sha256": "f033de0a93606792b6e51996d3d2d2494a9efa46d05431ef47dff5abf4b7df89"
+    },
+    {
+      "name": "knapsack",
+      "bytes": 300,
+      "sha256": "a6e42687a19b31bd100491e4e9780fae43e304aae14bc4ac02299db9ecf0d023"
+    },
+    {
+      "name": "mixed",
+      "bytes": 203,
+      "sha256": "a39efc5646beda6a7bba96f7da221ad944ab85d60e5a07c9bfb7ea8513088414"
+    },
+    {
+      "name": "unbounded",
+      "bytes": 169,
+      "sha256": "996463cd7f973fec01f9836276ac010616085c79935bdf71d829998d18f5fb25"
+    }
+  ]
+}

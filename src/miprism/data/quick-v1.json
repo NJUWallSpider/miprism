@@ -1,0 +1,151 @@
+{
+  "id": "quick-v1",
+  "version": 1,
+  "name": "Quick v1",
+  "source": "https://miplib.zib.de/download.html",
+  "index_sha256": "0ee9758dba64bb1689cc121c794ee547992a046bcabe1cce9ea79158375dabd5",
+  "instances": [
+    {
+      "name": "enlight_hard",
+      "bytes": 56971,
+      "sha256": "572ca23c17d0ad734895e8338af458525a753ee76bdb117d2917e4069c6b65b0",
+      "gzip": {
+        "bytes": 3872,
+        "sha256": "942168c2126a2a91ae3ec1ededea59bc1af0cad55f94223edf4c03d20e831f66"
+      }
+    },
+    {
+      "name": "ex10",
+      "bytes": 35369401,
+      "sha256": "fdc15c8d1aa17929bc475758e462d3453e6ba1f5fdc3cece0fde7857d710a540",
+      "gzip": {
+        "bytes": 5374321,
+        "sha256": "0e6f64cb7caa146c41f7a5257d87f3eefb704e3b5765966d36560891fb95381d"
+      }
+    },
+    {
+      "name": "markshare_4_0",
+      "bytes": 5377,
+      "sha256": "a05d1c8c1a1e0646ea31965fd5e05af7a41801db3cb1820b2ab4cd95c7bc32db",
+      "gzip": {
+        "bytes": 797,
+        "sha256": "1a1feb04f5637db9f69be53bd6224fcd9fe5b8d750870d9b2002b535d25f4353"
+      }
+    },
+    {
+      "name": "triptim1",
+      "bytes": 32157006,
+      "sha256": "453ca3f6ac50141ed67cd4d04d058f08eacec4279bfc99d31131ce7abb1baf00",
+      "gzip": {
+        "bytes": 1944089,
+        "sha256": "4224bb5b00adc82fc3781574874b3abe522abaf84cade5142a729c91f8a22793"
+      }
+    },
+    {
+      "name": "neos-2657525-crna",
+      "bytes": 69728,
+      "sha256": "31a5a4880f97d3844a273b57221e88a6491bb392b1185290548d9f18b17402eb",
+      "gzip": {
+        "bytes": 12286,
+        "sha256": "447ffaafa253582984b35bb6f16b44ec5d8692ef4f5b84ffb389c2d84b938983"
+      }
+    },
+    {
+      "name": "neos-3555904-turama",
+      "bytes": 45880333,
+      "sha256": "64a058915d4bda6b92c0218a1e16adcf0f723799cbd607f1d6c4b23006546e80",
+      "gzip": {
+        "bytes": 4000934,
+        "sha256": "02a3467b46bd51a721e4b0894b43735e5977e604be90293011d45ea0f1c199a1"
+      }
+    },
+    {
+      "name": "lotsize",
+      "bytes": 312630,
+      "sha256": "9fcea318555b277974f8a6f475afabba33f17e2dc90e215f5ce5f692938ab721",
+      "gzip": {
+        "bytes": 48803,
+        "sha256": "14702c1793474b78a30b91512a12917790ba860f7abe765b01b296fb86835902"
+      }
+    },
+    {
+      "name": "neos-5052403-cygnet",
+      "bytes": 130471129,
+      "sha256": "015a9fc58be4049f02c0cf7f9010c215bc9a83f9c95978451fe0bb89c0cedeb1",
+      "gzip": {
+        "bytes": 14440631,
+        "sha256": "eb42f79d34b6420b518e513734ebcb8ebcc67f6e0a54d1aee7f390e3b4eed554"
+      }
+    },
+    {
+      "name": "cvs16r128-89",
+      "bytes": 931762,
+      "sha256": "9c31a000fb71ac2db6101310194d44f97557cf597f2e68f542725f64f87346ff",
+      "gzip": {
+        "bytes": 84844,
+        "sha256": "13500ea3846f62a738b3c00f504a84f2ccf0a48cc1519183299aeccb36ca4049"
+      }
+    },
+    {
+      "name": "square47",
+      "bytes": 1432073554,
+      "sha256": "290238e3ceabc8a6332e1d8112c1f2fd2155c307390a1ef0eac196fd95eb90e5",
+      "gzip": {
+        "bytes": 81570680,
+        "sha256": "875d3d4c0b843c19108760d63500e845fe7783397d0136605477f2de86233dc2"
+      }
+    }
+  ],
+  "downloads": [
+    {
+      "filename": "enlight_hard.mps.gz",
+      "url": "https://miplib.zib.de/WebData/instances/enlight_hard.mps.gz",
+      "bytes": 3872
+    },
+    {
+      "filename": "ex10.mps.gz",
+      "url": "https://miplib.zib.de/WebData/instances/ex10.mps.gz",
+      "bytes": 5374321
+    },
+    {
+      "filename": "markshare_4_0.mps.gz",
+      "url": "https://miplib.zib.de/WebData/instances/markshare_4_0.mps.gz",
+      "bytes": 797
+    },
+    {
+      "filename": "triptim1.mps.gz",
+      "url": "https://miplib.zib.de/WebData/instances/triptim1.mps.gz",
+      "bytes": 1944089
+    },
+    {
+      "filename": "neos-2657525-crna.mps.gz",
+      "url": "https://miplib.zib.de/WebData/instances/neos-2657525-crna.mps.gz",
+      "bytes": 12286
+    },
+    {
+      "filename": "neos-3555904-turama.mps.gz",
+      "url": "https://miplib.zib.de/WebData/instances/neos-3555904-turama.mps.gz",
+      "bytes": 4000934
+    },
+    {
+      "filename": "lotsize.mps.gz",
+      "url": "https://miplib.zib.de/WebData/instances/lotsize.mps.gz",
+      "bytes": 48803
+    },
+    {
+      "filename": "neos-5052403-cygnet.mps.gz",
+      "url": "https://miplib.zib.de/WebData/instances/neos-5052403-cygnet.mps.gz",
+      "bytes": 14440631
+    },
+    {
+      "filename": "cvs16r128-89.mps.gz",
+      "url": "https://miplib.zib.de/WebData/instances/cvs16r128-89.mps.gz",
+      "bytes": 84844
+    },
+    {
+      "filename": "square47.mps.gz",
+      "url": "https://miplib.zib.de/WebData/instances/square47.mps.gz",
+      "bytes": 81570680
+    }
+  ]
+}

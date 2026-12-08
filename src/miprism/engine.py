@@ -1,0 +1,237 @@
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+
+from miprism.common import MiprismError, atomic_write
+from miprism.executor import Measurement, RunSpec
+from miprism.hardware import REQUIRED_CONTROLLERS, Hardware, cgroup_path, read
+from miprism.worker import Job, SelfTest
+
+SELF_TEST_MEMORY = 64 * 1024**2
+DELEGATION_HELP = (
+    "BenchExec needs delegated cpu, cpuset and memory controllers. "
+    "Run miprism from a delegated cgroups v2 scope, or have your administrator "
+    "enable cpuset delegation for the systemd user manager."
+)
+
+
+@dataclass
+class Running:
+    process: subprocess.Popen
+    folder: tempfile.TemporaryDirectory
+    group: Path | None
+    unit: str | None
+    stop_requested: bool = False
+
+    @property
+    def path(self) -> Path:
+        return Path(self.folder.name)
+
+    def result_file(self, name: str) -> Path:
+        path = self.path / "output" / name
+        return path if path.is_file() else self.path / name
+
+    def stop(self) -> None:
+        if self.stop_requested:
+            return
+        self.stop_requested = True
+        if self.process.stdin is not None:
+            self.process.stdin.close()
+
+    def result(self) -> Measurement:
+        self.process.wait()
+        result_path = self.path / "measurements.json"
+        if result_path.is_file():
+            result = Measurement.model_validate_json(result_path.read_bytes())
+            if result.termination_reason == "failed" and not result.error:
+                result = result.model_copy(update={"error": self.diagnostic_log() or None})
+            return result
+        return Measurement(
+            error=self.diagnostic_log() or f"Executor exited with status {self.process.returncode}"
+        )
+
+    def diagnostic_log(self) -> str:
+        with (self.path / "executor.log").open("rb") as log:
+            return log.read(1600).decode(errors="replace").strip()
+
+    def close(self) -> None:
+        if self.process.poll() is None:
+            self.stop()
+            self.process.wait()
+        if self.process.stdin is not None:
+            self.process.stdin.close()
+        try:
+            if self.group is not None:
+                clean_cgroup(self.group)
+            elif self.unit is not None and not (self.path / "measurements.json").is_file():
+                subprocess.run(
+                    ["systemctl", "--user", "stop", self.unit],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=10,
+                    check=False,
+                )
+        finally:
+            self.folder.cleanup()
+
+
+def clean_cgroup(group: Path) -> None:
+    if not group.exists():
+        return
+    if read(group / "cgroup.events").startswith("populated 1"):
+        (group / "cgroup.kill").write_text("1")
+    for attempt in range(50):
+        try:
+            for directory, _, _ in os.walk(group, topdown=False):
+                Path(directory).rmdir()
+            return
+        except OSError:
+            if attempt == 49:
+                raise
+            time.sleep(0.02)
+
+
+class Engine:
+    def __init__(self) -> None:
+        self.root = self.private_root()
+
+    @staticmethod
+    def private_root() -> Path | None:
+        # RunExecutor can use a dedicated already-delegated scope as-is. Keep
+        # each child executor in a sibling cgroup so their initialization cannot race.
+        group = cgroup_path()
+        controllers = set(read(group / "cgroup.controllers").split())
+        if not REQUIRED_CONTROLLERS <= controllers:
+            return None
+        if not os.access(group / "cgroup.subtree_control", os.W_OK):
+            return None
+        if read(group / "cgroup.procs").split() != [str(os.getpid())]:
+            return None
+        from benchexec.cgroups import Cgroups
+
+        cgroups = Cgroups.initialize(allowed_versions=[2])
+        return (
+            cgroups.path
+            if all(controller in cgroups for controller in REQUIRED_CONTROLLERS)
+            else None
+        )
+
+    def launch(
+        self, root: Path, spec: RunSpec, request: Job | SelfTest, lock_fd: int | None = None
+    ) -> Running:
+        folder = tempfile.TemporaryDirectory(prefix="task-", dir=root)
+        directory = Path(folder.name).resolve()
+        identifier = uuid.uuid4().hex
+        group = self.root / f"miprism-{identifier}" if self.root is not None else None
+        unit = None if group is not None else f"miprism-{identifier}.scope"
+        try:
+            atomic_write(directory / "spec.json", spec.model_dump_json())
+            request_name = "job.json" if isinstance(request, Job) else "self-test.json"
+            atomic_write(directory / request_name, request.model_dump_json())
+            command = [
+                sys.executable,
+                "-m",
+                "miprism.executor",
+                str(directory),
+                str(group) if group is not None else "-",
+                str(lock_fd) if lock_fd is not None else "-",
+            ]
+            if group is not None:
+                group.mkdir()
+            else:
+                if shutil.which("systemd-run") is None:
+                    raise MiprismError(DELEGATION_HELP)
+                command = [
+                    "systemd-run",
+                    "--user",
+                    "--scope",
+                    "--quiet",
+                    f"--unit={unit}",
+                    "-p",
+                    "Delegate=yes",
+                    *command,
+                ]
+            with (directory / "executor.log").open("xb") as log:
+                process = subprocess.Popen(
+                    command,
+                    stdin=subprocess.PIPE,
+                    stdout=log,
+                    stderr=log,
+                    start_new_session=True,
+                    pass_fds=(lock_fd,) if lock_fd is not None else (),
+                )
+        except BaseException:
+            if group is not None:
+                clean_cgroup(group)
+            folder.cleanup()
+            raise
+        return Running(process, folder, group, unit)
+
+    def verify(
+        self, hardware: Hardware, *, container: bool = False, check_wall: bool = False
+    ) -> dict:
+        if not hardware.physical or hardware.memory_budget < SELF_TEST_MEMORY:
+            raise MiprismError(
+                "The BenchExec self-test requires a CPU and 64 MiB of available memory"
+            )
+        cpus, nodes = hardware.select({cpu.id for cpu in hardware.physical}, 1)
+        with tempfile.TemporaryDirectory(prefix="miprism-doctor-") as directory:
+            root = Path(directory)
+            spec = RunSpec(
+                cpus=cpus,
+                numa=nodes,
+                memory=SELF_TEST_MEMORY,
+                wall_limit=10,
+                container=container,
+                operation="self-test",
+            )
+            runner = self.launch(root, spec, SelfTest(probe="resources"))
+            try:
+                result = runner.result()
+                if result.error or result.exit_code != 0 or result.termination_reason:
+                    extra = result.error or result.termination_reason or result.exit_code
+                    guidance = f"\n{DELEGATION_HELP}" if self.root is None else ""
+                    raise MiprismError(f"BenchExec self-test failed: {extra}{guidance}")
+                values = json.loads(runner.result_file("self-test-result.json").read_bytes())
+                if (
+                    values["cpu_ids"] != list(cpus)
+                    or values["memory_limit_bytes"] != SELF_TEST_MEMORY
+                ):
+                    raise MiprismError("BenchExec affinity or the memory limit was not applied")
+                if (
+                    result.wall_time_s is None
+                    or result.cpu_time_s is None
+                    or result.peak_memory_bytes is None
+                ):
+                    raise MiprismError(
+                        "BenchExec did not report wall time, CPU time and peak memory"
+                    )
+            except OSError as exc:
+                raise MiprismError(f"Cannot read BenchExec self-test output: {exc}") from exc
+            finally:
+                runner.close()
+            if check_wall:
+                wall = self.diagnostic(root, spec, "wall")
+                if wall.termination_reason != "walltime":
+                    raise MiprismError(f"BenchExec did not enforce the wall clock limit: {wall}")
+        return result.model_dump(mode="json")
+
+    def diagnostic(
+        self, root: Path, spec: RunSpec, kind: Literal["wall", "memory", "child"]
+    ) -> Measurement:
+        limit = 10 if kind == "memory" else 1
+        runner = self.launch(
+            root, spec.model_copy(update={"wall_limit": limit}), SelfTest(probe=kind)
+        )
+        try:
+            return runner.result()
+        finally:
+            runner.close()

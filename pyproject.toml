@@ -1,0 +1,43 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "miprism"
+version = "0.1.0"
+description = "Reproducible MILP benchmarking on Linux"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+  "benchexec==3.38; sys_platform == 'linux' and platform_machine == 'x86_64'",
+  "pydantic>=2.10,<3",
+  "textual>=3,<9",
+  "tomli-w>=1.2,<2",
+  "typer>=0.15,<1",
+]
+
+[project.optional-dependencies]
+highs = ["highspy>=1.12,<2"]
+gurobi = ["gurobipy>=12,<15"]
+scip = ["pyscipopt>=6,<7"]
+
+[project.scripts]
+miprism = "miprism.cli:app"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.12"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/miprism"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["linux_engine: requires a delegated cgroups v2 scope on Linux x86_64"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
