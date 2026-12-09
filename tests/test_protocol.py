@@ -27,7 +27,7 @@ from miprism.protocol.models import (
     Experiment,
     Manifest,
 )
-from miprism.solvers import SolverInfo
+from miprism.protocol.package import INDEX, validate_exchange
 from miprism.storage import create_experiment, open_state
 
 SAMPLE_ID = "sha256:8a7868bec17a18fe1b3c94efbe09911186795ff022168450188d7d14c9fe69a1"
@@ -195,15 +195,7 @@ def test_cumulative_profile_freezes_label_and_preserves_every_attempt(
     assert protocol.validate_bundle(plan_only).bundle_id == empty_id
 
 
-def test_private_custom_package_preserves_mps_identity_across_gzip(tmp_path, hardware, monkeypatch):
-    monkeypatch.setattr(
-        "miprism.planner.inspect_solver",
-        lambda request: SolverInfo(
-            name=request.solver.name,
-            version="13.0.0",
-            available=True,
-        ),
-    )
+def test_private_custom_package_preserves_mps_identity_across_gzip(tmp_path, hardware, monkeypatch, fake_solver):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "dev-state"))
     data = b"NAME SAMPLE\nROWS\n N OBJ\nENDATA\n"
     paths = [tmp_path / "secret-file-name.mps.gz", tmp_path / "same-model.mps.gz"]
@@ -213,32 +205,26 @@ def test_private_custom_package_preserves_mps_identity_across_gzip(tmp_path, har
         plan, _ = create_plan(
             ExperimentConfig(
                 instances=InstanceConfig(path=str(path), suite_name="Local model group"),
-                solvers=(SolverConfig(name="gurobi"),),
+                solvers=(SolverConfig(name="highs"),),
             ),
             hardware,
         )
         folder = create_experiment(tmp_path / "results", plan)
-        with pytest.raises(protocol.BundleError):
-            pack_experiment(folder)
         target, _ = pack_experiment(folder, profile="private")
-        bundle = protocol.validate_bundle(target)
+        bundle = validate_exchange(target)
         assert bundle.manifest.profile == "private"
         row = bundle.snapshot.instances[0]
         identities.append(row.instance_id)
         assert row.name.startswith("custom-") and not row.catalog_refs
         assert row.uncompressed_bytes == len(data)
-        with zipfile.ZipFile(target) as package:
+        with zipfile.ZipFile(target / INDEX) as package:
             assert all(
                 str(path).encode() not in package.read(filename) for filename in package.namelist()
             )
     assert identities[0] == identities[1]
 
 
-def test_named_custom_suite_packs_for_publication(tmp_path, hardware, monkeypatch):
-    monkeypatch.setattr(
-        "miprism.planner.inspect_solver",
-        lambda request: SolverInfo(name=request.solver.name, version="1.16.1", available=True),
-    )
+def test_named_custom_suite_packs_for_publication(tmp_path, hardware, monkeypatch, fake_solver):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "dev-state"))
     model = tmp_path / "private-filename.mps"
     model.write_bytes(b"NAME SAMPLE\nROWS\n N OBJ\nENDATA\n")
@@ -252,14 +238,14 @@ def test_named_custom_suite_packs_for_publication(tmp_path, hardware, monkeypatc
     plan, _ = create_plan(named, hardware)
     folder = create_experiment(tmp_path / "results", plan)
     target, identity = pack_experiment(folder)
-    bundle = protocol.validate_bundle(target)
+    bundle = validate_exchange(target)
     assert bundle.bundle_id == identity
-    assert bundle.manifest.protocol_version == "1.1"
+    assert bundle.manifest.protocol_version == "1.2"
     assert bundle.manifest.profile == "public"
     snapshot = bundle.snapshot
     assert snapshot.experiment.custom_suite.name == "实验一组"
     assert not snapshot.instances[0].catalog_refs
-    with zipfile.ZipFile(target) as package:
+    with zipfile.ZipFile(target / INDEX) as package:
         assert all(model.name.encode() not in package.read(name) for name in package.namelist())
     frozen = snapshot.experiment
     modified = frozen.model_copy(update={

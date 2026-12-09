@@ -13,18 +13,20 @@ from typing import Annotated
 import typer
 
 from miprism.common import MiprismError, json_text
-from miprism.config import resolve_runs_dir
+from miprism.config import format_bytes, resolve_runs_dir
 from miprism.experiments import experiment_path, experiments, pack_experiment
-from miprism.protocol.bundle import BundleError, validate_bundle
+from miprism.protocol.bundle import BundleError
 from miprism.protocol.canonical import canonical
 from miprism.protocol.models import CustomSuiteExperiment, timestamp
+from miprism.protocol.package import INDEX, Package, validate_exchange
+from miprism.protocol.package_publish import PackageClient, check_budget, get_capabilities
 from miprism.protocol.publish import Client, Consent, PublishError, Receipt, origin_for
 
 DEFAULT_SERVER = "https://118.195.234.214"
 
 app = typer.Typer(no_args_is_help=True, help="Check publication receipts.")
 Server = Annotated[str | None, typer.Option("--server", help="Override the publication origin")]
-Reference = Annotated[str | None, typer.Argument(help="Experiment ID, directory or MBP ZIP")]
+Reference = Annotated[str | None, typer.Argument(help="Experiment ID, run directory or MBP package")]
 Latest = Annotated[bool, typer.Option("--latest", help="Select the latest local experiment")]
 
 
@@ -188,8 +190,9 @@ def select_experiment(reference: str | None, latest: bool, runs_dir: Path | None
     raise MiprismError("Choose an experiment, a bundle path, or --latest.")
 
 
-def zip_argument(reference: str | None, latest: bool) -> Path | None:
-    if reference and reference.lower().endswith(".zip"):
+def bundle_argument(reference: str | None, latest: bool) -> Path | None:
+    if reference and (reference.lower().endswith((".zip", ".miprism-package"))
+                      or (Path(reference).expanduser() / INDEX).is_file()):
         if latest:
             raise MiprismError("Choose a bundle path or --latest.")
         return Path(reference).expanduser()
@@ -211,17 +214,41 @@ def publish(
     server: Server = None,
     runs_dir: Annotated[Path | None, typer.Option(help="Search a different run repository")] = None,
     accept_policy: Annotated[str | None, typer.Option(help="Confirm this exact policy version")] = None,
+    public_features: Annotated[bool | None, typer.Option("--public-features/--withhold-features")] = None,
+    public_telemetry: Annotated[bool | None, typer.Option("--public-telemetry/--withhold-telemetry")] = None,
     as_json: Annotated[bool, typer.Option("--json")] = False,
 ) -> None:
     """Preview and publish a frozen public MBP snapshot."""
     with publication_errors():
-        path = zip_argument(reference, latest)
+        path = bundle_argument(reference, latest)
+        experiment_path = None
         if path is None:
-            path, _ = pack_experiment(select_experiment(reference, latest, runs_dir))
-        bundle = validate_bundle(path)
+            experiment_path = select_experiment(reference, latest, runs_dir)
+            path, _ = pack_experiment(experiment_path, public_features=public_features, public_telemetry=public_telemetry)
+        elif public_features is not None or public_telemetry is not None:
+            raise PublishError("Disclosure choices are already frozen in this package.")
+        bundle = validate_exchange(path)
         snapshot = bundle.snapshot
         if bundle.manifest.profile != "public" or not snapshot.runs:
             raise PublishError("Publication requires a public bundle with a terminal attempt.")
+        budget = None
+        if isinstance(bundle, Package):
+            typer.echo(
+                f"MBP 1.2 public package · {path}\n"
+                f"{format_bytes(bundle.index_bytes)} index · {bundle.blobs} blobs · {format_bytes(bundle.blob_bytes)}\n"
+                f"L1 features {'included' if bundle.manifest.disclosure.features else 'withheld'} · "
+                f"L2 telemetry {'included' if bundle.manifest.disclosure.telemetry else 'withheld'}\n"
+                "The exchange contains L0 results. Model files, raw logs and full native statistics stay local.",
+                err=True,
+            )
+            try:
+                budget = get_capabilities(origin(server))
+                if budget is not None:
+                    check_budget(bundle, budget)
+            except (PublishError, OSError, http.client.HTTPException) as exc:
+                raise PublishError(f"{exc} Local package saved at {path}") from exc
+            if budget is None:
+                raise PublishError(f"The server does not support MBP 1.2. Local package saved at {path}")
         client = make_client(server)
         account = client.account()
         if isinstance(snapshot.experiment, CustomSuiteExperiment):
@@ -245,7 +272,16 @@ def publish(
             save_receipt(server_origin, account.account_id, frozen_bundle.bundle_id,
                          frozen_bundle.snapshot.experiment.experiment_id, authorization, receipt)
 
-        show_receipt(client.deliver(path, consent, record), as_json)
+        if isinstance(bundle, Package):
+            result = PackageClient(client, account.account_id).deliver(path, bundle, consent, budget, record)
+        else:
+            result = client.deliver(path, consent, record)
+        if experiment_path is not None:
+            from miprism.storage import open_state
+
+            with open_state(experiment_path) as state:
+                state.save_publication(client.origin, bundle.bundle_id, consent, result)
+        show_receipt(result, as_json)
 
 
 @app.command()
@@ -258,14 +294,20 @@ def status(
 ) -> None:
     """Refresh the receipt for a previously submitted snapshot."""
     with publication_errors():
-        path = zip_argument(reference, latest)
+        path = bundle_argument(reference, latest)
         client = make_client(server)
         account = client.account()
         if path is not None:
-            bundle = validate_bundle(path)
-            receipt = client.lookup(bundle)
+            bundle = validate_exchange(path)
+            receipt = (PackageClient(client, account.account_id).lookup(bundle.bundle_id, bundle)
+                       if isinstance(bundle, Package) else client.lookup(bundle))
         else:
-            experiment = select_experiment(reference, latest, runs_dir).name
+            from miprism.storage import STORE_VERSION, open_state
+
+            experiment_path = select_experiment(reference, latest, runs_dir)
+            with open_state(experiment_path, writable=False) as state:
+                version = state.version
+            experiment = experiment_path.name
             with history() as db:
                 row = db.execute("""
                     SELECT bundle_id FROM publications
@@ -274,7 +316,8 @@ def status(
                 """, (client.origin, account.account_id, experiment)).fetchone()
             if row is None:
                 raise PublishError("No local submission for this account. Pass the original bundle path.")
-            receipt = client.lookup_id(row[0])
+            receipt = (PackageClient(client, account.account_id).lookup(row[0])
+                       if version == STORE_VERSION else client.lookup_id(row[0]))
         if receipt is None:
             raise PublishError("No receipt for this bundle and account.")
         save_receipt(client.origin, account.account_id, receipt.bundle_id, receipt.experiment_id,

@@ -1,5 +1,7 @@
 import re
+import select
 import shutil
+import tempfile
 import threading
 import time
 from collections import Counter, deque
@@ -9,11 +11,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
 
-from miprism.common import Cancelled, MiprismError, file_lock
+from miprism.common import Cancelled, MiprismError, directory_sync, file_lock
 from miprism.engine import Engine, Running, clean_abandoned, worker_artifact
 from miprism.executor import Measurement, RunSpec
+from miprism.features.cache import prepare_features
 from miprism.hardware import Hardware, get_hardware, resource_constraints
-from miprism.planner import Plan, Task, check_budget, validate_solvers
+from miprism.planner import Plan, Task, check_budget, observation_plan, validate_solvers
 from miprism.protocol.models import (
     ENGINE_REASONS,
     EXTERNAL_OUTCOMES,
@@ -28,6 +31,8 @@ from miprism.protocol.models import Measurement as ResourceMeasurement
 from miprism.solvers import ADAPTER_VERSION, NativeOutput
 from miprism.storage import Claim, State, new_experiment, open_state, read_plan, solver_counts
 from miprism.suites import reverify
+from miprism.telemetry.finalize import commit_artifact, recover_artifact
+from miprism.telemetry.journal import latest_elapsed
 from miprism.worker import Observation
 
 WORKER_FOLDER = re.compile(r"task-([0-9a-f-]{36})-[a-z0-9_]+")
@@ -57,6 +62,9 @@ class Progress:
     active: tuple[dict, ...]
     recent: tuple[Recent, ...]
     stopping: bool
+    features: dict[str, int] | None = None
+    coverage: dict[str, int] | None = None
+    estimated_telemetry_bytes: int = 0
 
     @property
     def total(self) -> int:
@@ -198,7 +206,7 @@ def final_record(
     return run, error
 
 
-def finish_active(state: State, active: Active, resource_changed: bool) -> Run:
+def finish_active(state: State, active: Active, resource_changed: bool, profile: str) -> Run:
     runner = active.runner
     try:
         measurement = runner.result()
@@ -221,58 +229,65 @@ def finish_active(state: State, active: Active, resource_changed: bool) -> Run:
         interruption=interruption,
         corrupt=corrupt,
     )
-    state.finish(run, diagnostic)
-    return run
+    committed = commit_artifact(
+        state.path, runner.path, run, diagnostic, active.task.solver, active.task.threads, profile,
+    )
+    state.finish(*committed, work=native.work if native else None)
+    return committed[0]
 
 
-def recover_existing(path: Path, state: State) -> None:
+def recover_existing(path: Path, state: State, plan: Plan) -> None:
     root = path / ".workers"
     claims = {claim.run_id: claim for claim in state.unfinalized()}
-    recoveries = {}
-    residue = []
+    residue = {}
     for folder in root.iterdir():
         match = WORKER_FOLDER.fullmatch(folder.name)
         if not match or not folder.is_dir() or folder.is_symlink():
             continue
         identity = match[1]
         clean_abandoned(folder, identity)
-        residue.append(folder)
-        if claim := claims.get(identity):
-            observation, native, _ = read_worker(folder)
+        if identity in residue:
+            raise MiprismError(f"Multiple work directories for attempt {identity}")
+        residue[identity] = folder
+    for identity, claim in claims.items():
+        folder = residue.get(identity)
+        destination = path / "observations" / identity
+        if destination.exists() or destination.is_symlink():
+            try:
+                recovered = recover_artifact(destination)
+            except MiprismError:
+                quarantine = Path(tempfile.mkdtemp(prefix=".quarantine-", dir=destination.parent))
+                destination.rename(quarantine / identity)
+                directory_sync(quarantine)
+                directory_sync(destination.parent)
+            else:
+                _, native, _ = read_worker(folder) if folder is not None else (None, None, None)
+                state.finish(*recovered, work=native.work if native else None)
+                continue
+        observation, native, corrupt = Observation(), None, None
+        spec, measurement = None, Measurement()
+        if folder is not None:
+            observation, native, corrupt = read_worker(folder)
             try:
                 spec = RunSpec.model_validate_json((folder / "spec.json").read_bytes())
             except (OSError, ValueError):
-                spec = None
+                pass
             try:
-                measurement = Measurement.model_validate_json(
-                    (folder / "measurements.json").read_bytes()
-                )
+                measurement = Measurement.model_validate_json((folder / "measurements.json").read_bytes())
             except (OSError, ValueError):
-                measurement = Measurement()
-            recoveries[identity] = final_record(
-                claim,
-                spec,
-                measurement,
-                observation,
-                native,
-                interruption="controller_exit",
-            )[0]
-    for identity, claim in claims.items():
-        if identity not in recoveries:
-            recoveries[identity] = final_record(
-                claim,
-                None,
-                Measurement(),
-                Observation(),
-                None,
-                interruption="controller_exit",
-            )[0]
-    state.recover(list(recoveries.values()))
-    for folder in residue:
+                pass
+        run, diagnostic = final_record(
+            claim, spec, measurement, observation, native, interruption="controller_exit", corrupt=corrupt,
+        )
+        task = plan.tasks[claim.task_id - 1]
+        state.finish(*commit_artifact(
+            path, folder or root, run, diagnostic, task.solver, task.threads, plan.observation.profile,
+        ), work=native.work if native else None)
+    for folder in residue.values():
         shutil.rmtree(folder)
 
 
-def make_progress(path, plan, state, active, outcomes, recent, stop) -> Progress:
+def make_progress(path, plan, state, active, outcomes, recent, stop, features=None) -> Progress:
     return Progress(
         path,
         state.counts(),
@@ -283,11 +298,15 @@ def make_progress(path, plan, state, active, outcomes, recent, stop) -> Progress
                 "solver": item.task.solver,
                 "cpu_ids": item.spec.cpus,
                 "elapsed": time.monotonic() - item.started,
+                "last_observed_ns": latest_elapsed(item.runner.path) if item.spec.observe else None,
             }
             for item in active.values()
         ),
         tuple(recent),
         stop.is_set(),
+        features,
+        state.observation_counts(),
+        plan.estimated_telemetry_bytes,
     )
 
 
@@ -302,6 +321,7 @@ def schedule(
     *,
     retry_failed: bool = False,
     lease: BinaryIO | None = None,
+    feature_counts: dict[str, int] | None = None,
 ) -> RunOutcome:
     lock_context = (
         file_lock(path / ".run.lock", blocking=False) if lease is None else nullcontext(lease)
@@ -356,7 +376,7 @@ def schedule(
                     if item.runner.process.poll() is not None:
                         persisted = False
                         try:
-                            run = finish_active(state, item, resource_changed)
+                            run = finish_active(state, item, resource_changed, plan.observation.profile)
                             persisted = True
                             committed(run)
                         finally:
@@ -371,19 +391,21 @@ def schedule(
                     if not cpus:
                         break
                     pending.popleft()
+                    claim = state.claim(task.id, environment.environment_id)
                     spec = RunSpec(
                         cpus=cpus,
                         numa=nodes,
                         memory=benchmark.memory_bytes,
                         wall_limit=benchmark.wall_seconds,
                         container=plan.config.execution.container,
+                        observe=plan.config.observability.enabled, run_id=claim.run_id,
+                        native_statistics=task.solver == "scip",
                         active_jobs_at_start=1
                         + sum(item.runner.process.poll() is None for item in active.values()),
                     )
-                    claim = state.claim(task.id, environment.environment_id)
                     try:
                         runner = engine.launch(
-                            workdir, spec, plan.job(task), lock.fileno(), run_id=claim.run_id
+                            workdir, spec, plan.job(task, claim.run_id), lock.fileno(), run_id=claim.run_id
                         )
                     except (OSError, MiprismError) as exc:
                         run, diagnostic = final_record(
@@ -396,10 +418,17 @@ def schedule(
                         free.difference_update(cpus)
                 now = time.monotonic()
                 if now - last_update >= 0.25:
-                    update(make_progress(path, plan, state, active, outcomes, recent, stop))
+                    update(make_progress(path, plan, state, active, outcomes, recent, stop, feature_counts))
                     last_update = now
                 if active:
-                    time.sleep(0.05)
+                    exits = select.poll()
+                    descriptors = [item.runner.exit_fd for item in active.values() if item.runner.exit_fd is not None]
+                    if descriptors:
+                        for descriptor in descriptors:
+                            exits.register(descriptor, select.POLLIN)
+                        exits.poll(50)
+                    else:
+                        time.sleep(0.05)
                 elif pending and not stop.is_set():
                     raise MiprismError(
                         "No pending task can be allocated within the current resources"
@@ -409,9 +438,33 @@ def schedule(
                 item.runner.stop()
             for item in active.values():
                 item.runner.close(preserve=True)
-        progress = make_progress(path, plan, state, active, outcomes, recent, stop)
+        progress = make_progress(path, plan, state, active, outcomes, recent, stop, feature_counts)
         update(progress)
         return RunOutcome(path, progress.counts, progress.stopping, resource_changed)
+
+
+def prepare_experiment_features(path, plan, hardware, engine, stop, update):
+    if not plan.config.observability.enabled:
+        return None
+    with open_state(path) as state:
+        existing = {artifact.instance_id for artifact in state.feature_profiles()}
+        counts = Counter()
+
+        def record(artifact, hit, progress):
+            nonlocal counts
+            state.bind_feature(artifact)
+            counts = progress
+            update(Progress(path, state.counts(), Counter(), (), (), stop.is_set(),
+                            features=progress, coverage=state.observation_counts(),
+                            estimated_telemetry_bytes=plan.estimated_telemetry_bytes))
+
+        try:
+            return prepare_features(plan.instances, plan.observation.reader,
+                                    plan.config.observability.feature_budget, hardware, engine, stop,
+                                    existing=existing, record=record)
+        except Cancelled:
+            stop.set()
+            return counts
 
 
 def run_new(
@@ -423,14 +476,15 @@ def run_new(
 ) -> RunOutcome:
     plan.check_workspace(root.expanduser().resolve(), hardware)
     engine = Engine()
-    engine.verify(hardware, container=plan.config.execution.container)
+    engine.verify(hardware, container=plan.config.execution.container, observe=plan.config.observability.enabled)
     if stop.is_set():
         raise Cancelled("Run cancelled before starting")
     hardware = get_hardware()
     check_budget(plan.config, hardware)
     environment = hardware.environment()
     with new_experiment(root, plan) as (path, lease):
-        return schedule(path, plan, hardware, engine, environment, stop, update, lease=lease)
+        features = prepare_experiment_features(path, plan, hardware, engine, stop, update)
+        return schedule(path, plan, hardware, engine, environment, stop, update, lease=lease, feature_counts=features)
 
 
 def resume(
@@ -445,11 +499,11 @@ def resume(
     plan = read_plan(path)
     with file_lock(path / ".run.lock", blocking=False) as lease:
         with open_state(path) as state:
-            recover_existing(path, state)
+            recover_existing(path, state, plan)
             if not state.pending(retry_failed):
                 counts = state.counts()
                 update(
-                    Progress(path, counts, solver_counts(state.records()), (), (), stop.is_set())
+                    Progress(path, counts, solver_counts(state.records()), (), (), stop.is_set(), coverage=state.observation_counts())
                 )
                 return RunOutcome(path, counts, stop.is_set())
         check_budget(plan.config, hardware)
@@ -461,10 +515,13 @@ def resume(
             expected = plan.solvers[name].version
             if solver.version != expected:
                 raise MiprismError(f"Resume requires {name} {expected}; found {solver.version}")
+        if observation_plan(plan.config, solvers) != plan.observation:
+            raise MiprismError("Resume requires the frozen reader, solver builds and observation capabilities")
         engine = Engine()
-        engine.verify(hardware, container=plan.config.execution.container)
+        engine.verify(hardware, container=plan.config.execution.container, observe=plan.config.observability.enabled)
         hardware = get_hardware()
         check_budget(plan.config, hardware)
+        features = prepare_experiment_features(path, plan, hardware, engine, stop, update)
         return schedule(
             path,
             plan,
@@ -475,4 +532,5 @@ def resume(
             update,
             retry_failed=retry_failed,
             lease=lease,
+            feature_counts=features,
         )

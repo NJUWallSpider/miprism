@@ -10,7 +10,7 @@ from copy import copy
 from dataclasses import dataclass
 from pathlib import Path
 
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from miprism.protocol import policy
 from miprism.protocol.canonical import canonical, digest, read_canonical, wire_data
@@ -386,7 +386,7 @@ def parse_object(data: bytes, cls: type[WireModel], filename: str, line: int) ->
                 pointer="/protocol_version",
             )
     try:
-        return cls.model_validate(parsed)
+        return cls.validate_python(parsed) if isinstance(cls, TypeAdapter) else cls.model_validate(parsed)
     except ValidationError as exc:
         error = exc.errors(include_input=False, include_context=False, include_url=False)[0]
         location = error["loc"][:-1] if error["type"] == "extra_forbidden" else error["loc"]

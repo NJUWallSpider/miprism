@@ -1,0 +1,41 @@
+presolving:
+   (0.0s) symmetry computation started: requiring (bin +, int +, cont +), (fixed: bin -, int -, cont -)
+   (0.0s) no symmetry present (symcode time: 0.00)
+presolving (0 rounds: 0 fast, 0 medium, 0 exhaustive):
+ 0 deleted vars, 0 deleted constraints, 0 added constraints, 0 tightened bounds, 0 added holes, 0 changed sides, 0 changed coefficients
+ 0 implications, 0 cliques, 0 implied integral variables (0 bin, 0 int, 0 cont)
+presolved problem has 80 variables (80 bin, 0 int, 0 cont) and 536 constraints
+    536 constraints of type <linear>
+transformed objective value is always integral (scale: 1)
+Presolving Time: 0.00
+
+ time | node  | left  |LP iter|LP it/n|mem/heur|mdpt |vars |cons |rows |cuts |sepa|confs|strbr|  dualbound   | primalbound  |  gap   | compl. 
+  0.0s|     1 |     0 |    90 |     - |  2627k |   0 |  80 | 536 | 536 |   0 |  0 |   0 |   0 | 2.055000e+02 |      --      |    Inf | unknown
+* 0.0s|     1 |     0 |    90 |     - |strongbr|   0 |  80 | 536 | 536 |   0 |  1 |   0 |   0 | 2.055000e+02 | 2.600000e+01 | 690.38%| unknown
+* 0.0s|     1 |     0 |    90 |     - |strongbr|   0 |  80 | 536 | 536 |   0 |  1 |   0 |   1 | 2.055000e+02 | 2.800000e+01 | 633.93%| unknown
+  0.0s|     1 |     2 |    90 |     - |  2742k |   0 |  80 | 536 | 536 |   0 |  1 |   0 |  24 | 2.010000e+02 | 2.800000e+01 | 617.86%| unknown
+* 0.0s|     2 |     1 |   138 |  48.0 |strongbr|   1 |  80 | 536 | 536 |   0 |  1 |   0 |  24 | 2.010000e+02 | 3.500000e+01 | 474.29%| unknown
+* 0.0s|     2 |     1 |   138 |  48.0 |strongbr|   1 |  80 | 536 | 536 |   0 |  1 |   0 |  34 | 2.010000e+02 | 3.700000e+01 | 443.24%| unknown
+* 0.0s|     3 |     2 |   178 |  44.0 |strongbr|   2 |  80 | 536 | 536 |   0 |  1 |   0 |  69 | 2.010000e+02 | 4.300000e+01 | 367.44%| unknown
+* 0.0s|     3 |     2 |   178 |  44.0 |strongbr|   2 |  80 | 536 | 536 |   0 |  1 |   0 |  70 | 2.010000e+02 | 5.500000e+01 | 265.45%| unknown
+* 0.0s|     4 |     3 |   207 |  39.0 |strongbr|   3 |  80 | 536 | 536 |   0 |  1 |   0 |  81 | 2.010000e+02 | 1.040000e+02 |  93.27%| unknown
+* 0.0s|     4 |     3 |   207 |  39.0 |strongbr|   3 |  80 | 536 | 536 |   0 |  1 |   0 |  85 | 2.010000e+02 | 1.090000e+02 |  84.40%| unknown
+* 0.1s|    16 |     5 |   540 |  30.0 |strongbr|   6 |  80 | 536 | 536 |   0 |  1 |   0 | 233 | 1.935000e+02 | 1.160000e+02 |  66.81%|  25.33%
+* 0.1s|    17 |     6 |   555 |  29.1 |strongbr|   7 |  80 | 536 | 536 |   0 |  1 |   0 | 244 | 1.935000e+02 | 1.170000e+02 |  65.38%|  25.33%
+* 0.1s|    46 |     7 |   882 |  17.6 |    LP  |  12 |  80 | 536 | 536 |   0 |  1 |   0 | 275 | 1.890000e+02 | 1.190000e+02 |  58.82%|  34.81%
+* 0.1s|    48 |     7 |   901 |  17.3 |    LP  |  12 |  80 | 536 | 536 |   0 |  1 |   0 | 276 | 1.890000e+02 | 1.270000e+02 |  48.82%|  35.62%
+  0.1s|   100 |     7 |  1449 |  13.7 |  3022k |  12 |  80 | 536 | 536 |   0 |  1 |   0 | 300 | 1.890000e+02 | 1.270000e+02 |  48.82%|  44.95%
+ time | node  | left  |LP iter|LP it/n|mem/heur|mdpt |vars |cons |rows |cuts |sepa|confs|strbr|  dualbound   | primalbound  |  gap   | compl. 
+* 0.1s|   188 |     7 |  2394 |  12.3 |    LP  |  16 |  80 | 536 | 536 |   0 |  1 |   0 | 339 | 1.865000e+02 | 1.280000e+02 |  45.70%|  50.74%
+* 0.1s|   191 |     8 |  2412 |  12.2 |    LP  |  16 |  80 | 536 | 536 |   0 |  1 |   0 | 339 | 1.865000e+02 | 1.290000e+02 |  44.57%|  51.28%
+  0.1s|   200 |     7 |  2441 |  11.8 |  3026k |  16 |  80 | 536 | 536 |   0 |  1 |   0 | 340 | 1.865000e+02 | 1.290000e+02 |  44.57%|  55.45%
+* 0.1s|   204 |     7 |  2497 |  11.9 |strongbr|  16 |  80 | 536 | 536 |   0 |  1 |   0 | 345 | 1.865000e+02 | 1.310000e+02 |  42.37%|  56.14%
+* 0.1s|   291 |     6 |  3233 |  10.8 |    LP  |  18 |  80 | 536 | 536 |   0 |  1 |   0 | 366 | 1.750000e+02 | 1.350000e+02 |  29.63%|  68.59%
+  0.1s|   300 |     5 |  3302 |  10.7 |  3044k |  18 |  80 | 536 | 536 |   0 |  1 |   0 | 372 | 1.750000e+02 | 1.350000e+02 |  29.63%|  72.18%
+
+SCIP Status        : problem is solved [optimal solution found]
+Solving Time (sec) : 0.12
+Solving Nodes      : 373
+Primal Bound       : +1.35000000000000e+02 (218 solutions)
+Dual Bound         : +1.35000000000000e+02
+Gap                : 0.00 %

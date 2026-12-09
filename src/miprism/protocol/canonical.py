@@ -12,7 +12,7 @@ MAX_DEPTH = 32
 def wire_data(model: BaseModel) -> dict:
     if isinstance(model, Run) and "missing_reasons" not in model.model_fields_set:
         return model.model_dump(mode="json", exclude={"missing_reasons"})
-    return model.model_dump(mode="json")
+    return model.model_dump(mode="json", by_alias=True)
 
 
 def canonical(value: object) -> bytes:

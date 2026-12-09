@@ -83,21 +83,58 @@ def environment():
 
 
 @pytest.fixture
-def smoke_store(tmp_path, hardware, monkeypatch):
-    from miprism.config import BenchmarkConfig, ExperimentConfig, InstanceConfig, SolverConfig
-    from miprism.planner import create_plan
+def fake_solver(monkeypatch):
+    from miprism.protocol.observability import Capability, Reader
     from miprism.solvers import SolverInfo
-    from miprism.storage import create_experiment
 
-    monkeypatch.setattr(
-        "miprism.planner.inspect_solver",
-        lambda request: SolverInfo(name=request.solver.name, version="1.16.1", available=True),
+    def fake(request):
+        caps = []
+        solver = request.solver.name
+        native = "1.16.1" if solver == "highs" else "10.0.2"
+        for threads in sorted(set(request.observation_threads)):
+            caps.append(Capability(
+                solver=solver, solver_version=native,
+                binding="highspy" if solver == "highs" else "pyscipopt",
+                binding_version="1.16.1" if solver == "highs" else "6.3.0",
+                build_id="sha256:" + "e" * 64, threads=threads,
+                mode="serial" if threads == 1 else "parallel" if solver == "highs" else "concurrent",
+                adapter=f"{solver}-observe-v1",
+                progress_global_bounds="native_event" if request.observe else "not_supported",
+                nodes_processed="native_api", nodes_open="not_supported", lp_iterations="native_log",
+                presolve_summary="native_log", root_summary="native_log",
+                probe_status="passed" if request.observe else "not_collected",
+            ))
+        return SolverInfo(name=solver, version=native, available=True, capabilities=tuple(caps))
+
+    monkeypatch.setattr("miprism.planner.inspect_solver", fake)
+    monkeypatch.setattr("miprism.planner.inspect_reader", lambda: Reader(
+        version="1.16.1", binding_version="1.16.1", build_id="sha256:" + "e" * 64,
+    ))
+    return fake
+
+
+@pytest.fixture
+def smoke_store(tmp_path, hardware, fake_solver):
+    from miprism.config import (
+        BenchmarkConfig,
+        ExperimentConfig,
+        InstanceConfig,
+        ObservabilityConfig,
+        SolverConfig,
     )
+    from miprism.planner import create_plan
+    from miprism.storage import create_experiment, open_state
+
     config = ExperimentConfig(
         instances=InstanceConfig(suite="smoke"), name="private local experiment label",
         benchmark=BenchmarkConfig(repetitions=2), solvers=(SolverConfig(name="highs"),),
+        observability=ObservabilityConfig(profile="off"),
     )
-    return create_experiment(tmp_path / "runs", create_plan(config, hardware)[0])
+    path = create_experiment(tmp_path / "runs", create_plan(config, hardware)[0])
+    # Exercise the legacy commands with a store declaring the old SQLite version.
+    with open_state(path) as state:
+        state.connection.execute("PRAGMA user_version=1")
+    return path
 
 
 @pytest.fixture

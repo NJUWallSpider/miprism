@@ -1,9 +1,11 @@
 import fcntl
+import hashlib
 import json
 import os
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
+from importlib.metadata import distribution
 from pathlib import Path
 from typing import BinaryIO
 
@@ -16,7 +18,7 @@ class Cancelled(MiprismError):
     """An operation was cancelled by the user."""
 
 
-def atomic_write(path: Path, data: str) -> None:
+def atomic_write(path: Path, data: str, *, durable: bool = True) -> None:
     with tempfile.NamedTemporaryFile(
         mode="w", encoding="utf-8", prefix=f".{path.name}.", dir=path.parent, delete=False
     ) as handle:
@@ -24,7 +26,8 @@ def atomic_write(path: Path, data: str) -> None:
         try:
             handle.write(data)
             handle.flush()
-            os.fsync(handle.fileno())
+            if durable:
+                os.fsync(handle.fileno())
             handle.close()
             temporary.replace(path)
         finally:
@@ -37,6 +40,25 @@ def json_text(value: object, *, compact: bool = False) -> str:
             value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
         )
     return json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+
+
+def distribution_build(binding: str, native_version: str) -> str:
+    package = distribution(binding)
+    native_files = sorted(
+        (str(file), file.hash.mode, file.hash.value)
+        for file in package.files or ()
+        if file.hash and any(suffix in file.name for suffix in (".so", ".dylib", ".pyd"))
+    )
+    encoded = json_text([binding, package.version, native_version, native_files], compact=True)
+    return "sha256:" + hashlib.sha256(encoded.encode()).hexdigest()
+
+
+def directory_sync(path: Path) -> None:
+    descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
 
 
 @contextmanager

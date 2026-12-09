@@ -18,6 +18,7 @@ from miprism.solvers import (
     SolverInfo,
     SolverProbe,
     adapter_for,
+    final_work,
     normalize,
     probe,
 )
@@ -30,6 +31,9 @@ class Job(Model):
     threads: int
     parameters: dict[str, SolverValue]
     instance: Instance
+    run_id: str | None = None
+    observe: bool = False
+    expected_build: str | None = None
 
 
 class SelfTest(Model):
@@ -73,6 +77,11 @@ def different_parameter(job: Job, actual: dict[str, SolverValue]) -> str | None:
 
 def solve(workdir: Path) -> int:
     error_code = "worker_crash"
+    journal = observer = None
+
+    def mark(event, phase):
+        if journal is not None:
+            journal.emit("phases", event, "worker", "global", phase=phase)
 
     def observe(**updates) -> None:
         nonlocal observation
@@ -90,6 +99,13 @@ def solve(workdir: Path) -> int:
 
     observation = Observation()
     try:
+        job = Job.model_validate_json((workdir / "job.json").read_bytes())
+        if job.observe and job.run_id:
+            from miprism.telemetry.journal import Journal
+
+            journal = Journal(workdir, "worker", job.run_id, ("phases", "progress"), worker=True)
+        mark("run_start", "setup")
+        mark("phase_begin", "setup")
         try:
             resources = resource_constraints()
         except (MiprismError, OSError, ValueError):
@@ -100,16 +116,28 @@ def solve(workdir: Path) -> int:
             numa_ids=resources.numa_ids if resources else None,
             memory_limit_bytes=resources.memory_limit if resources else None,
         )
-        job = Job.model_validate_json((workdir / "job.json").read_bytes())
         error_code = "solver_error"
         adapter = adapter_for(job.solver)
         observe(solver_version=adapter.version, remote_solving=adapter.remote_solving)
         if adapter.version != job.expected_version:
             error_code = "solver_version_mismatch"
             raise ValueError(f"{job.solver} version changed to {adapter.version}")
+        if job.expected_build is not None:
+            from miprism.telemetry.native import native_build
+
+            if native_build(adapter) != job.expected_build:
+                error_code = "solver_version_mismatch"
+                raise ValueError(f"{job.solver} native build changed since planning")
         error_code = "invalid_parameters"
         adapter.configure(job.parameters)
         configured("read_model")
+        if journal is not None:
+            from miprism.telemetry.native import Observer
+
+            observer = Observer(adapter, journal, job.threads)
+            observer.attach()
+        mark("phase_end", "setup")
+        mark("phase_begin", "read_model")
         error_code = "invalid_model"
         model_path = stage_model(job.instance, workdir)
         loading = (
@@ -124,21 +152,26 @@ def solve(workdir: Path) -> int:
         error_code = "invalid_parameters"
         configured("solve", info)
         error_code = "solver_error"
-        result = NativeOutput(data=adapter.solve(job.threads))
+        mark("phase_end", "read_model")
+        mark("phase_begin", "unknown")  # Optimize starts; its internal stage is initially unknown.
+        solved = adapter.solve(job.threads)
+        result = NativeOutput(data=solved, work=final_work(adapter, job.threads))
+        mark("phase_end", "unknown")
     except NativeSolverError as exc:
         result = NativeOutput(data=exc.result, error_code="solver_error", error=str(exc))
     except Exception as exc:
-        if getattr(exc, "errno", None) == 10009:
-            result = NativeOutput(
-                error_code="license_error", error="Gurobi license could not be activated"
-            )
-        else:
-            result = NativeOutput(
-                error_code=error_code, error=f"{type(exc).__name__}: {exc}"[:1600]
-            )
+        result = NativeOutput(error_code=error_code, error=f"{type(exc).__name__}: {exc}"[:1600])
     else:
         observe(phase="finalize")
-    atomic_write(workdir / "native.json", result.model_dump_json())
+    try:
+        atomic_write(workdir / "native.json", result.model_dump_json())
+        mark("phase_begin", "finalize")
+        if observer is not None and result.data is not None:
+            observer.finish(workdir)
+        mark("run_end", "finalize")
+    finally:
+        if journal is not None:
+            journal.close()
     return 1 if result.error is not None else 0
 
 
@@ -184,6 +217,10 @@ def inspect(workdir: Path) -> int:
 
 def main() -> int:
     operation, folder = sys.argv[1:]
+    if operation == "features":
+        from miprism.features.reader import run
+
+        return run(Path(folder))
     return {"solve": solve, "inspect": inspect, "self-test": self_test}[operation](Path(folder))
 
 

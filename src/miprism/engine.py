@@ -12,6 +12,7 @@ from typing import Literal
 
 from miprism.common import MiprismError, atomic_write, json_text
 from miprism.executor import Measurement, RunSpec
+from miprism.features.reader import FeatureJob
 from miprism.hardware import CGROUP_MOUNT, REQUIRED_CONTROLLERS, Hardware, cgroup_path, read
 from miprism.worker import Job, SelfTest
 
@@ -30,6 +31,7 @@ class Running:
     group: Path | None
     unit: str | None
     stop_requested: bool = False
+    exit_fd: int | None = None
 
     @property
     def path(self) -> Path:
@@ -67,6 +69,9 @@ class Running:
             self.process.wait()
         if self.process.stdin is not None:
             self.process.stdin.close()
+        if self.exit_fd is not None:
+            os.close(self.exit_fd)
+            self.exit_fd = None
         if self.group is not None:
             clean_cgroup(self.group)
         elif self.unit is not None and not (self.path / "measurements.json").is_file():
@@ -158,7 +163,7 @@ class Engine:
         self,
         root: Path,
         spec: RunSpec,
-        request: Job | SelfTest,
+        request: Job | SelfTest | FeatureJob,
         lock_fd: int | None = None,
         *,
         run_id: str | None = None,
@@ -179,7 +184,7 @@ class Engine:
                     json_text({"group": str(group) if group else None, "unit": unit}),
                 )
             atomic_write(directory / "spec.json", spec.model_dump_json())
-            request_name = "job.json" if isinstance(request, Job) else "self-test.json"
+            request_name = {"solve": "job.json", "self-test": "self-test.json", "features": "feature-job.json"}[spec.operation]
             atomic_write(directory / request_name, request.model_dump_json())
             command = [
                 sys.executable,
@@ -205,6 +210,9 @@ class Engine:
                     *command,
                 ]
             with (directory / "executor.log").open("xb") as log:
+                feature_env = None
+                if spec.operation == "features":
+                    feature_env = dict(os.environ, OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", MKL_NUM_THREADS="1")
                 process = subprocess.Popen(
                     command,
                     stdin=subprocess.PIPE,
@@ -212,16 +220,24 @@ class Engine:
                     stderr=log,
                     start_new_session=True,
                     pass_fds=(lock_fd,) if lock_fd is not None else (),
+                    env=feature_env,
                 )
         except BaseException:
             if group is not None:
                 clean_cgroup(group)
             folder.cleanup()
             raise
-        return Running(process, folder, group, unit)
+        exit_fd = None
+        if run_id is not None and hasattr(os, "pidfd_open"):
+            try:
+                exit_fd = os.pidfd_open(process.pid)
+            except OSError:
+                pass  # Older kernels or restricted process scopes can still be polled.
+        return Running(process, folder, group, unit, exit_fd=exit_fd)
 
     def verify(
-        self, hardware: Hardware, *, container: bool = False, check_wall: bool = False
+        self, hardware: Hardware, *, container: bool = False, check_wall: bool = False,
+        observe: bool = False,
     ) -> dict:
         if not hardware.physical or hardware.memory_budget < SELF_TEST_MEMORY:
             raise MiprismError(
@@ -237,6 +253,8 @@ class Engine:
                 wall_limit=10,
                 container=container,
                 operation="self-test",
+                observe=observe,
+                run_id=str(uuid.uuid4()) if observe else None,
             )
             runner = self.launch(root, spec, SelfTest(probe="resources"))
             try:
@@ -259,6 +277,10 @@ class Engine:
                     raise MiprismError(
                         "BenchExec did not report wall time, CPU time and peak memory"
                     )
+                if observe:
+                    probe = json.loads((runner.path / "resource.journal.json").read_bytes())
+                    if probe["failed"] or not probe["streams"]["resources"]["written_count"]:
+                        raise MiprismError("BenchExec cgroup resource observation probe failed")
             except OSError as exc:
                 raise MiprismError(f"Cannot read BenchExec self-test output: {exc}") from exc
             finally:

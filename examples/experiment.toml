@@ -1,4 +1,4 @@
-schema_version = 1
+schema_version = 2
 name = "smoke-comparison"
 
 [instances]
@@ -14,6 +14,9 @@ relative_gap = 0.0001
 [execution]
 jobs = 2
 container = false
+
+[observability]
+profile = "standard-v1"
 
 [[solvers]]
 name = "highs"

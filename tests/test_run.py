@@ -11,33 +11,31 @@ from miprism.config import (
     BenchmarkConfig,
     ExperimentConfig,
     InstanceConfig,
+    ObservabilityConfig,
     SolverConfig,
     read_config,
 )
 from miprism.executor import Measurement, RunSpec
 from miprism.planner import create_plan, validate_solvers
 from miprism.scheduler import final_record
-from miprism.solvers import NativeOutput, SolverInfo, SolverResult, extended
+from miprism.solvers import NativeOutput, SolverResult, extended
 from miprism.storage import create_experiment, export_results, open_state, read_plan
 from miprism.worker import Observation
 
 
 @pytest.fixture
-def plan(hardware, monkeypatch):
-    monkeypatch.setattr(
-        "miprism.planner.inspect_solver",
-        lambda request: SolverInfo(name=request.solver.name, version="test", available=True),
-    )
+def plan(hardware, fake_solver):
     config = ExperimentConfig(
         instances=InstanceConfig(suite="smoke"),
         benchmark=BenchmarkConfig(threads=(1, 2), seeds=(0, 1, 2)),
-        solvers=tuple(SolverConfig(name=solver) for solver in ("highs", "gurobi", "scip")),
+        solvers=tuple(SolverConfig(name=solver) for solver in ("highs", "scip")),
+        observability=ObservabilityConfig(profile="off"),
     )
     return create_plan(config, hardware)[0]
 
 
 def test_task_expansion_and_frozen_plan(plan, tmp_path):
-    assert len(plan.tasks) == 5 * 3 * 2 * 3
+    assert len(plan.tasks) == 5 * 2 * 2 * 3
     assert len(
         {(task.instance_index, task.solver, task.threads, task.seed) for task in plan.tasks}
     ) == len(plan.tasks)
@@ -104,7 +102,7 @@ def test_invalid_native_override_fails_before_probe(plan, monkeypatch):
         "miprism.planner.inspect_solver", lambda _: pytest.fail("unexpected solver probe")
     )
     config = plan.config.model_copy(
-        update={"solvers": (SolverConfig(name="gurobi", parameters={"THREAD_S": 16}),)}
+        update={"solvers": (SolverConfig(name="highs", parameters={"threads": 16}),)}
     )
     with pytest.raises(MiprismError, match="conflicts with the benchmark"):
         validate_solvers(config)

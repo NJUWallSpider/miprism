@@ -94,6 +94,22 @@ def origin_for(server: str, *, loopback: bool = False) -> str:
     return f"{url.scheme}://{host}"
 
 
+def http_request(origin, method, route, *, body=None, headers=None, limit=MAX_RESPONSE):
+    server = urlsplit(origin)
+    connection_type = http.client.HTTPSConnection if server.scheme == "https" else http.client.HTTPConnection
+    connection = connection_type(server.hostname, server.port, timeout=30)
+    try:
+        connection.request(method, route, body=body, headers=headers or {})
+        response = connection.getresponse()
+        header = response.getheader("Retry-After")
+        data = response.read(limit + 1)
+        if len(data) > limit:
+            raise PublishError("Publication response exceeds its size limit.", response.status)
+        return response.status, data, header
+    finally:
+        connection.close()
+
+
 class Client:
     def __init__(
         self,
@@ -112,35 +128,20 @@ class Client:
     def _request(
         self, method: str, route: str, *, bundle_id: str | None = None,
         consent: Consent | None = None, body: bytes | None = None,
+        content_type: str = "application/zip", limit: int = MAX_RESPONSE,
     ):
-        server = urlsplit(self.origin)
-        connection_type = (
-            http.client.HTTPSConnection if server.scheme == "https" else http.client.HTTPConnection
-        )
-        connection = connection_type(server.hostname, server.port, timeout=30)
         headers = {"Authorization": f"Bearer {self._token}"}
         if body is not None and bundle_id is not None and consent is not None:
             headers.update({
-                "Content-Type": "application/zip",
+                "Content-Type": content_type,
                 "Idempotency-Key": bundle_id,
                 "Miprism-Consent-Version": consent.version,
             })
-        try:
-            connection.request(method, route, body=body, headers=headers)
-            response = connection.getresponse()
-            header = response.getheader("Retry-After")
-            data = response.read(MAX_RESPONSE + 1)
-            if len(data) > MAX_RESPONSE:
-                raise PublishError(
-                    "Publication response exceeds the receipt size limit.", response.status
-                )
-            return response.status, data, header
-        finally:
-            connection.close()
+        return http_request(self.origin, method, route, body=body, headers=headers, limit=limit)
 
-    def _receipt(self, data: bytes, bundle_id: str, bundle: Bundle | None = None) -> Receipt:
+    def _receipt(self, data: bytes, bundle_id: str, bundle: Bundle | None = None, *, model=Receipt) -> Receipt:
         try:
-            value = Receipt.model_validate(json.loads(data, object_pairs_hook=unique_keys))
+            value = model.model_validate(json.loads(data, object_pairs_hook=unique_keys))
         except (ValueError, ValidationError, RecursionError):
             raise PublishError("Server returned an invalid publication receipt.") from None
         if value.bundle_id != bundle_id:

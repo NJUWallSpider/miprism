@@ -8,8 +8,10 @@ from pathlib import Path
 
 from miprism.common import Cancelled, MiprismError, atomic_write
 from miprism.config import ExperimentConfig, Model, SolverConfig, SolverName, SolverValue, SuiteName
+from miprism.features.cache import inspect_reader
 from miprism.hardware import Hardware
 from miprism.protocol.models import MAX_TASKS
+from miprism.protocol.observability import ObservationPlan, feature_config_digest
 from miprism.solvers import NAMES, SolverInfo, SolverProbe, effective_options
 from miprism.suites import Instance, ResolvedSuite, resolve
 from miprism.worker import Job
@@ -32,18 +34,29 @@ class Plan(Model):
     instances: tuple[Instance, ...]
     solvers: dict[SolverName, SolverInfo]
     tasks: tuple[Task, ...]
+    observation: ObservationPlan
 
-    def job(self, task: Task) -> Job:
+    def job(self, task: Task, run_id: str | None = None) -> Job:
         version = self.solvers[task.solver].version
         if version is None:
             raise MiprismError(f"No validated solver version for {task.solver}")
+        mode = next((row for row in self.observation.capabilities
+                     if row.solver == task.solver and row.threads == task.threads), None)
         return Job(
             solver=task.solver,
             expected_version=version,
             threads=task.threads,
             parameters=task.parameters,
             instance=self.instances[task.instance_index],
+            run_id=run_id, observe=self.config.observability.enabled,
+            expected_build=mode.build_id if mode else None,
         )
+
+    @property
+    def estimated_telemetry_bytes(self) -> int:
+        if not self.config.observability.enabled:
+            return 0
+        return len(self.tasks) * (min(self.config.benchmark.wall_seconds, 20_000) * 2 * 180 + 4096)
 
     def concurrency(self, hardware: Hardware) -> int:
         benchmark = self.config.benchmark
@@ -98,11 +111,18 @@ def inspect_solver(request: SolverProbe) -> SolverInfo:
             return SolverInfo(name=request.solver.name, detail=str(exc)[:800])
 
 
-def available_solvers() -> tuple[SolverInfo, ...]:
-    return tuple(inspect_solver(SolverProbe(solver=SolverConfig(name=name))) for name in NAMES)
+def available_solvers(threads=(1,)) -> tuple[SolverInfo, ...]:
+    return tuple(inspect_solver(SolverProbe(
+        solver=SolverConfig(name=name), observation_threads=threads, observe=True,
+    )) for name in NAMES)
 
 
 def check_budget(config: ExperimentConfig, hardware: Hardware) -> None:
+    if config.execution.container and config.observability.enabled:
+        raise MiprismError(
+            "standard-v1 requires recoverable worker journals outside container overlays. "
+            "Choose the default non-container mode or explicitly use --observe off."
+        )
     if max(config.benchmark.threads) > len(hardware.physical):
         raise MiprismError(f"A task exceeds the {len(hardware.physical)} available physical cores")
     if config.benchmark.memory_bytes > hardware.memory_budget:
@@ -120,7 +140,7 @@ def validate_solvers(
             raise Cancelled("配置核验已取消")
         for threads, seed in product(benchmark.threads, benchmark.seeds):
             combinations[(solver.name, threads, seed)] = effective_options(
-                solver, benchmark, threads, seed
+                solver, benchmark, threads, seed, observe=config.observability.enabled,
             )
         options = tuple(
             combinations[(solver.name, threads, seed)]
@@ -131,12 +151,29 @@ def validate_solvers(
                 solver=solver,
                 parameter_sets=options,
                 require_concurrent=solver.name == "scip" and max(benchmark.threads) > 1,
+                observation_threads=benchmark.threads,
+                observe=config.observability.enabled,
             )
         )
         if not info.available or info.version is None:
             raise MiprismError(f"{solver.name}: {info.detail or 'Solver unavailable'}")
         solvers[solver.name] = info
     return solvers, combinations
+
+
+def observation_plan(config: ExperimentConfig, solvers: dict[SolverName, SolverInfo]) -> ObservationPlan:
+    observation = config.observability
+    budget = observation.feature_budget
+    return ObservationPlan(
+        profile=observation.profile, feature_policy="extract" if observation.enabled else "off",
+        reader=inspect_reader() if observation.enabled else None,
+        feature_config_digest=feature_config_digest(budget.time_limit_s, budget.memory_bytes) if observation.enabled else None,
+        feature_time_limit_s=budget.time_limit_s, feature_memory_limit_bytes=budget.memory_bytes,
+        capabilities=sorted(
+            [capability for solver in solvers.values() for capability in solver.capabilities],
+            key=lambda row: (row.solver, row.threads),
+        ),
+    )
 
 
 def create_plan(
@@ -197,4 +234,5 @@ def create_plan(
         instances=resolved.instances,
         tasks=tasks,
         solvers=solvers,
+        observation=observation_plan(config, solvers),
     ), resolved

@@ -1,6 +1,5 @@
 import csv
 import io
-import os
 import sqlite3
 import tempfile
 from collections import Counter
@@ -11,7 +10,8 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from miprism import __version__
-from miprism.common import MiprismError, atomic_write, file_lock, json_text
+from miprism.common import MiprismError, atomic_write, directory_sync, file_lock, json_text
+from miprism.features.cache import load_feature
 from miprism.planner import Plan
 from miprism.protocol.bundle import Snapshot
 from miprism.protocol.canonical import canonical, configure, wire_data
@@ -32,10 +32,13 @@ from miprism.protocol.models import (
     stored_experiment,
     timestamp,
 )
+from miprism.protocol.observability import Artifact, FeatureArtifact, Observation, ObservationPlan
 from miprism.protocol.policy import custom_suite_digest
 from miprism.protocol.publish import Consent, Receipt
+from miprism.solvers import FinalWork
+from miprism.telemetry.finalize import check_artifacts
 
-STORE_VERSION = 1
+STORE_VERSION = 2
 View = Literal["latest", "primary", "all"]
 SCHEMA = """
 CREATE TABLE experiment (
@@ -93,6 +96,27 @@ CREATE TABLE publication_receipts (
     CHECK((receipt IS NULL) = (state = 'pending')),
     PRIMARY KEY(server_origin, bundle_id)
 );
+CREATE TABLE observation_plan (
+    singleton INTEGER PRIMARY KEY CHECK(singleton = 1), payload BLOB NOT NULL
+);
+CREATE TABLE feature_bindings (
+    instance_id TEXT PRIMARY KEY REFERENCES instances(id), feature_id TEXT NOT NULL UNIQUE
+);
+CREATE TABLE observations (
+    run_id TEXT PRIMARY KEY REFERENCES attempts(run_id), payload BLOB NOT NULL
+);
+CREATE TABLE final_work (
+    run_id TEXT PRIMARY KEY REFERENCES attempts(run_id), payload BLOB NOT NULL
+);
+CREATE TABLE artifacts (
+    run_id TEXT NOT NULL REFERENCES observations(run_id), name TEXT NOT NULL,
+    digest TEXT NOT NULL, bytes INTEGER NOT NULL CHECK(bytes >= 0), kind TEXT NOT NULL,
+    PRIMARY KEY(run_id, name)
+);
+CREATE TABLE public_observability (
+    singleton INTEGER PRIMARY KEY CHECK(singleton = 1), features INTEGER NOT NULL CHECK(features IN (0,1)),
+    telemetry INTEGER NOT NULL CHECK(telemetry IN (0,1))
+);
 """
 for table in (
     "experiment",
@@ -101,6 +125,12 @@ for table in (
     "tasks",
     "environments",
     "public_projection",
+    "observation_plan",
+    "feature_bindings",
+    "observations",
+    "final_work",
+    "artifacts",
+    "public_observability",
 ):
     for event in ("UPDATE", "DELETE"):
         SCHEMA += f"""
@@ -166,14 +196,6 @@ CSV_FIELDS = (
 )
 
 
-def directory_sync(path: Path) -> None:
-    descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
-
-
 def freeze(plan: Plan, experiment_id: str) -> tuple:
     experiment = Experiment(
         experiment_id=experiment_id,
@@ -223,10 +245,13 @@ def freeze(plan: Plan, experiment_id: str) -> tuple:
     for task in plan.tasks:
         key = (task.solver, task.threads, task.seed)
         if key not in requests:
+            capability = next((row for row in plan.observation.capabilities
+                               if row.solver == task.solver and row.threads == task.threads), None)
             configuration = configure(
                 ConfigurationBody(
                     solver=Solver(
-                        name=task.solver, version=plan.solvers[task.solver].version, build_id=None
+                        name=task.solver, version=plan.solvers[task.solver].version,
+                        build_id=capability.build_id if capability else None,
                     ),
                     request=Request(
                         threads=task.threads,
@@ -274,6 +299,7 @@ def new_experiment(base: Path, plan: Plan):
             connection.executescript(SCHEMA)
             with connection:
                 connection.execute(f"PRAGMA user_version={STORE_VERSION}")
+                connection.execute("INSERT INTO observation_plan VALUES (1, ?)", (canonical(plan.observation),))
                 connection.execute(
                     "INSERT INTO experiment VALUES (1, ?, ?, ?)",
                     (
@@ -323,6 +349,7 @@ def open_state(path: Path, *, writable: bool = True, create: bool = False):
     except sqlite3.Error as exc:
         raise MiprismError(f"Cannot open the experiment at {path}: {exc}") from exc
     try:
+        version = STORE_VERSION
         if not create:
             (version,) = connection.execute("PRAGMA user_version").fetchone()
             if (
@@ -334,13 +361,13 @@ def open_state(path: Path, *, writable: bool = True, create: bool = False):
                 raise MiprismError(
                     f"Legacy v0.1 experiment archived at {path}. Use its original exports or CLI version."
                 )
-            if version != STORE_VERSION:
+            if version not in (1, STORE_VERSION):
                 raise MiprismError(f"Unrecognized miprism run store version at {path}")
         if writable:
             connection.execute("PRAGMA journal_mode=WAL")
             connection.execute("PRAGMA synchronous=FULL")
             connection.execute("PRAGMA foreign_keys=ON")
-        yield State(connection)
+        yield State(connection, path, version)
     finally:
         connection.close()
 
@@ -360,16 +387,81 @@ class Claim:
 
 
 class State:
-    def __init__(self, connection: sqlite3.Connection) -> None:
+    def __init__(self, connection: sqlite3.Connection, path: Path, version: int) -> None:
         self.connection = connection
+        self.path = path
+        self.version = version
 
     def experiment(self) -> tuple[str, Experiment]:
         name, payload = self.connection.execute("SELECT name, payload FROM experiment").fetchone()
         return name, stored_experiment.validate_json(payload)
 
     def plan(self) -> Plan:
+        if self.version != STORE_VERSION:
+            raise MiprismError("Use miprism 0.1.x to resume this experiment, or create a new experiment with 0.2.0.")
         (payload,) = self.connection.execute("SELECT local_plan FROM experiment").fetchone()
-        return Plan.model_validate_json(payload)
+        plan = Plan.model_validate_json(payload)
+        if plan.observation != self.observation_plan():
+            raise MiprismError("The frozen observation plan differs from the local plan")
+        return plan
+
+    def observation_plan(self) -> ObservationPlan:
+        if self.version != STORE_VERSION:
+            raise MiprismError("This experiment predates MBP 1.2 observations")
+        (payload,) = self.connection.execute("SELECT payload FROM observation_plan").fetchone()
+        return ObservationPlan.model_validate_json(payload)
+
+    def feature_ids(self) -> dict[str, str]:
+        return dict(self.connection.execute("SELECT instance_id, feature_id FROM feature_bindings ORDER BY instance_id"))
+
+    def feature_profiles(self) -> tuple[FeatureArtifact, ...]:
+        result = []
+        root = self.path / "features"
+        for instance_id, feature_id in self.feature_ids().items():
+            try:
+                if root.is_symlink():
+                    raise ValueError("invalid feature directory")
+                artifact = load_feature(root / f"{feature_id[7:]}.json", feature_id)
+                if artifact.instance_id != instance_id:
+                    raise ValueError("feature object belongs to another instance")
+            except (OSError, ValueError) as exc:
+                raise MiprismError(f"Feature integrity error for {instance_id}: {exc}") from exc
+            result.append(artifact)
+        return tuple(result)
+
+    def bind_feature(self, artifact: FeatureArtifact) -> None:
+        root = self.path / "features"
+        root.mkdir(mode=0o700, exist_ok=True)
+        if root.is_symlink():
+            raise MiprismError("Invalid experiment features directory")
+        file = root / f"{artifact.feature_id[7:]}.json"
+        if file.exists() or file.is_symlink():
+            load_feature(file, artifact.feature_id)
+        else:
+            atomic_write(file, canonical(artifact).decode())
+            directory_sync(root)
+        with self.connection:
+            self.connection.execute("INSERT INTO feature_bindings VALUES (?, ?)", (artifact.instance_id, artifact.feature_id))
+
+    def artifact_refs(self, run_id: str) -> list[Artifact]:
+        return [Artifact(name=name, sha256=digest, bytes=size, kind=kind) for name, digest, size, kind in
+                self.connection.execute("SELECT name, digest, bytes, kind FROM artifacts WHERE run_id=? ORDER BY name", (run_id,))]
+
+    def observation(self, run_id: str, *, verify=True) -> Observation:
+        if self.version != STORE_VERSION:
+            raise MiprismError("This experiment predates MBP 1.2 observations")
+        stored = self.connection.execute("SELECT payload FROM observations WHERE run_id=?", (run_id,)).fetchone()
+        if stored is None:
+            raise MiprismError(f"No committed observation for attempt {run_id}")
+        result = Observation.model_validate_json(stored[0])
+        if verify:
+            check_artifacts(self.path / "observations" / run_id, self.artifact_refs(run_id))
+        return result
+
+    def observation_counts(self) -> dict[str, int]:
+        if self.version != STORE_VERSION:
+            return {}
+        return dict(self.connection.execute("SELECT json_extract(payload, '$.coverage'), count(*) FROM observations GROUP BY 1"))
 
     def add_environment(self, environment: Environment) -> None:
         with self.connection:
@@ -415,9 +507,30 @@ class State:
         )
         return tuple(Claim(*row) for row in rows)
 
-    def finish(self, run: Run, diagnostic: str | None = None) -> None:
+    def finish(self, run: Run, diagnostic: str | None = None, observation: Observation | None = None,
+               artifacts: list[Artifact] | None = None, *, work: FinalWork | None = None) -> None:
         with self.connection:
             self._finish(run, diagnostic)
+            self._record_observation(run, observation, artifacts or [])
+            if self.version == STORE_VERSION and work is not None:
+                self.connection.execute("INSERT INTO final_work VALUES (?, ?)", (run.run_id, canonical(work)))
+
+    def _record_observation(self, run: Run, observation: Observation | None, artifacts: list[Artifact]) -> None:
+        if self.version != STORE_VERSION:
+            return
+        if observation is None:
+            profile = self.observation_plan().profile
+            observation = Observation(
+                run_id=run.run_id, profile=profile,
+                coverage="not_collected" if profile == "off" else "unavailable",
+                coverage_reason="not_collected" if profile == "off" else "execution_aborted",
+            )
+        if observation.run_id != run.run_id:
+            raise MiprismError("Observation belongs to another attempt")
+        self.connection.execute("INSERT INTO observations VALUES (?, ?)", (run.run_id, canonical(observation)))
+        self.connection.executemany("INSERT INTO artifacts VALUES (?, ?, ?, ?, ?)", (
+            (run.run_id, row.name, row.sha256, row.bytes, row.kind) for row in artifacts
+        ))
 
     def _finish(self, run: Run, diagnostic: str | None) -> None:
         cursor = self.connection.execute(
@@ -443,6 +556,7 @@ class State:
         with self.connection:
             for run in recovered:
                 self._finish(run, None)
+                self._record_observation(run, None, [])
 
     def records(self, *, view: View = "latest", all_attempts: bool = False) -> list[Run]:
         return [

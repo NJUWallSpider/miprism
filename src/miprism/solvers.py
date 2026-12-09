@@ -12,11 +12,25 @@ from miprism.protocol.models import (
     Number,
     SolverResult,
     SpecialNumber,
+    UInt,
 )
+from miprism.protocol.observability import Capability
 
-NAMES: tuple[SolverName, ...] = ("highs", "gurobi", "scip")
-LABELS = {"highs": "HiGHS", "gurobi": "Gurobi", "scip": "SCIP"}
-ADAPTER_VERSION = "1.0.0"
+NAMES: tuple[SolverName, ...] = ("highs", "scip")
+LABELS = {"highs": "HiGHS", "scip": "SCIP"}
+ADAPTER_VERSION = "2.0.0"
+
+MANAGED_IO = {
+    "highs": {
+        "read_basis_file", "read_solution_file", "solution_file", "write_basis_file",
+        "write_model_file", "write_presolved_model_file", "write_presolved_model_to_file",
+    },
+    "scip": {
+        "visual/vbcfilename", "visual/bakfilename", "estimation/regforestfilename",
+        "heuristics/repair/filename", "heuristics/alns/rewardfilename", "nlpi/ipopt/optfile",
+    },
+}
+
 
 HIGHS_STATUS = {
     "kOptimal": "optimal",
@@ -31,25 +45,6 @@ HIGHS_STATUS = {
     "kInterrupt": "interrupted",
     "kMemoryLimit": "memory_limit",
     "kHighsInterrupt": "interrupted",
-}
-GUROBI_STATUS = {
-    1: ("LOADED", "unknown"),
-    2: ("OPTIMAL", "optimal"),
-    3: ("INFEASIBLE", "infeasible"),
-    4: ("INF_OR_UNBD", "infeasible_or_unbounded"),
-    5: ("UNBOUNDED", "unbounded"),
-    6: ("CUTOFF", "objective_limit"),
-    7: ("ITERATION_LIMIT", "iteration_limit"),
-    8: ("NODE_LIMIT", "node_limit"),
-    9: ("TIME_LIMIT", "time_limit"),
-    10: ("SOLUTION_LIMIT", "solution_limit"),
-    11: ("INTERRUPTED", "interrupted"),
-    12: ("NUMERIC", "numerical_error"),
-    13: ("SUBOPTIMAL", "unknown"),
-    14: ("INPROGRESS", "unknown"),
-    15: ("USER_OBJ_LIMIT", "objective_limit"),
-    16: ("WORK_LIMIT", "other_limit"),
-    17: ("MEM_LIMIT", "memory_limit"),
 }
 SCIP_STATUS = {
     "optimal": "optimal",
@@ -78,16 +73,19 @@ class SolverInfo(Model):
     available: bool = False
     concurrent: bool = False
     detail: str | None = None
+    capabilities: tuple[Capability, ...] = ()
 
 
 class SolverProbe(Model):
     solver: SolverConfig
     parameter_sets: tuple[dict[str, SolverValue], ...] = ()
     require_concurrent: bool = False
+    observation_threads: tuple[int, ...] = ()
+    observe: bool = False
 
 
 def effective_options(
-    solver: SolverConfig, benchmark: BenchmarkConfig, threads: int, seed: int
+    solver: SolverConfig, benchmark: BenchmarkConfig, threads: int, seed: int, *, observe: bool = False
 ) -> dict[str, SolverValue]:
     match solver.name:
         case "highs":
@@ -97,20 +95,11 @@ def effective_options(
                 "mip_rel_gap": benchmark.relative_gap,
                 "random_seed": seed,
                 "parallel": "on" if threads > 1 else "off",
-                "output_flag": False,
+                "output_flag": observe,
+                "log_to_console": observe,
                 "log_file": "",
                 "write_model_to_file": False,
                 "write_solution_to_file": False,
-            }
-        case "gurobi":
-            standard = {
-                "Threads": threads,
-                "TimeLimit": benchmark.time_limit,
-                "MIPGap": benchmark.relative_gap,
-                "Seed": seed,
-                "OutputFlag": 0,
-                "LogFile": "",
-                "ResultFile": "",
             }
         case "scip":
             standard = {
@@ -120,38 +109,22 @@ def effective_options(
                 "timing/clocktype": 2,
                 "parallel/maxnthreads": threads,
                 "parallel/minnthreads": threads,
-                "display/verblevel": 0,
+                "display/verblevel": 4 if observe else 0,
             }
     keys = {normalize(solver.name, name): name for name in standard}
-    reserved_gurobi = {
-        "wlsaccessid",
-        "wlssecret",
-        "licenseid",
-        "csauthtoken",
-        "serverpassword",
-        "computeserver",
-        "cloudaccessid",
-        "cloudsecretkey",
-        "csmanager",
-        "csrouter",
-        "csgroup",
-        "csapikey",
-        "csapisecret",
-        "threadlimit",
-        "grbapplname",
-        "tuneoutput",
-    }
     native = {}
     for name, value in solver.parameters.items():
         key = normalize(solver.name, name)
+        if key in MANAGED_IO[solver.name] or (
+            solver.name == "scip" and key.startswith("display/") and key != "display/verblevel"
+        ):
+            raise MiprismError(f"{solver.name}: {name} is reserved for controlled logging and file I/O")
         if key in keys:
             original = keys[key]
             if standard[original] != value:
                 raise MiprismError(
                     f"{solver.name}: {name} conflicts with the benchmark configuration"
                 )
-        elif solver.name == "gurobi" and key in reserved_gurobi:
-            raise MiprismError(f"{name} must be configured in the Gurobi environment")
         elif key in native:
             raise MiprismError(f"{solver.name}: duplicate parameter {name}")
         else:
@@ -160,7 +133,7 @@ def effective_options(
 
 
 def normalize(solver: SolverName, key: str) -> str:
-    return key.lower().replace("_", "") if solver == "gurobi" else key
+    return key
 
 
 def finite(value: float | None, limit: float = math.inf) -> float | None:
@@ -263,93 +236,6 @@ class Highs:
         return result
 
 
-class Gurobi:
-    def __init__(self) -> None:
-        import gurobipy
-
-        self.api = gurobipy
-        self.environment = gurobipy.Env(empty=True)
-        self.environment.setParam("OutputFlag", 0)
-        self.environment.start()
-        self.model = gurobipy.Model(env=self.environment)
-        self.options: dict[str, SolverValue] = {}
-
-    @property
-    def version(self) -> str:
-        return ".".join(map(str, self.api.gurobi.version()))
-
-    @property
-    def remote_solving(self) -> Literal["remote", "unknown"]:
-        # An environment can obtain server settings during start(). Never read credential values.
-        for name in ("ComputeServer", "CSManager", "WorkerPool", "CloudPool"):
-            try:
-                if self.environment.getParam(name):
-                    return "remote"
-            except (AttributeError, self.api.GurobiError):
-                continue
-        return "unknown"
-
-    def configure(self, options: dict[str, SolverValue]) -> None:
-        for name, value in options.items():
-            # Parameter abbreviations and wildcards would make conflict checks ambiguous.
-            info = self.model.getParamInfo(name)
-            if info is None or normalize("gurobi", info[0]) != normalize("gurobi", name):
-                raise MiprismError(f"Unknown Gurobi parameter: {name}")
-            self.model.setParam(info[0], value)
-        self.options = options
-
-    def applied(self, options: dict[str, SolverValue]) -> dict[str, SolverValue]:
-        observed = {}
-        for name in options:
-            information = self.model.getParamInfo(name)
-            if information is None:
-                raise MiprismError(f"Gurobi could not read the applied parameter {name}")
-            observed[information[0]] = information[2]
-        return observed
-
-    def read(self, path: Path) -> ModelObservation:
-        self.model.dispose()
-        self.model = self.api.read(str(path), env=self.environment)
-        self.configure(self.options)
-        grb = self.api.GRB
-        variables = self.model.getAttr("VType", self.model.getVars())
-        simple = all(kind in (grb.BINARY, grb.INTEGER, grb.CONTINUOUS) for kind in variables)
-        return ModelObservation(
-            source="solver_api:gurobi",
-            stage="loaded_pre_optimize",
-            rows=self.model.NumConstrs,
-            columns=self.model.NumVars,
-            nonzeros=self.model.NumNZs,
-            binary_variables=variables.count(grb.BINARY),
-            integer_variables=variables.count(grb.INTEGER) if simple else None,
-            continuous_variables=variables.count(grb.CONTINUOUS) if simple else None,
-            objective_sense="minimize" if self.model.ModelSense == grb.MINIMIZE else "maximize",
-        )
-
-    def attribute(self, name: str) -> float | None:
-        try:
-            return self.model.getAttr(name)
-        except (AttributeError, self.api.GurobiError):
-            return None
-
-    def solve(self, threads: int) -> SolverResult:
-        self.model.optimize()
-        code = self.model.Status
-        native, status = GUROBI_STATUS.get(code, (str(code), "unknown"))
-        incumbent = self.model.SolCount > 0
-        infinity = self.api.GRB.INFINITY
-        return SolverResult(
-            status=status,
-            native_status=native,
-            solver_runtime_s=finite(self.attribute("Runtime")),
-            has_incumbent=incumbent,
-            primal_bound=extended(self.attribute("ObjVal") if incumbent else None, infinity),
-            dual_bound=extended(self.attribute("ObjBound"), infinity),
-            native_relative_gap=extended(self.attribute("MIPGap"), infinity, gap=True),
-            evidence="solver_reported",
-        )
-
-
 class Scip:
     remote_solving = "local"
 
@@ -367,6 +253,8 @@ class Scip:
     def configure(self, options: dict[str, SolverValue]) -> None:
         for name, value in options.items():
             self.model.setParam(name, value)
+        if "display/verblevel" in options:
+            self.model.hideOutput(options["display/verblevel"] == 0)
 
     def applied(self, options: dict[str, SolverValue]) -> dict[str, SolverValue]:
         return {name: self.model.getParam(name) for name in options}
@@ -432,8 +320,8 @@ class Scip:
         )
 
 
-def adapter_for(name: SolverName) -> Highs | Gurobi | Scip:
-    return {"highs": Highs, "gurobi": Gurobi, "scip": Scip}[name]()
+def adapter_for(name: SolverName) -> Highs | Scip:
+    return {"highs": Highs, "scip": Scip}[name]()
 
 
 def probe(request: SolverProbe) -> SolverInfo:
@@ -454,12 +342,54 @@ def probe(request: SolverProbe) -> SolverInfo:
                 return SolverInfo(name=name, version=adapter.version, detail=detail)
     for options in request.parameter_sets:
         adapter.configure(options)
-    return SolverInfo(
-        name=name, version=adapter.version, available=True, concurrent=concurrent, detail=detail
+    from miprism.telemetry.native import check_capability
+
+    capabilities = tuple(
+        check_capability(name, threads, request.observe)
+        for threads in sorted(set(request.observation_threads))
     )
+    unsupported = [row.threads for row in capabilities if row.probe_status == "failed"]
+    if unsupported:
+        detail = (
+            f"standard-v1 core observation probe failed for threads {unsupported}. "
+            "Select a supported thread mode or explicitly use --observe off."
+        )
+    return SolverInfo(
+        name=name, version=adapter.version, available=not unsupported, concurrent=concurrent,
+        detail=detail, capabilities=capabilities
+    )
+
+
+class FinalWork(Model):
+    source: Literal["highs.info", "scip.api"]
+    scope: Literal["global", "solver_local"]
+    nodes: UInt | None
+    lp_iterations: UInt | None
 
 
 class NativeOutput(Model):
     data: SolverResult | None = None
     error_code: str | None = None
     error: str | None = Field(default=None, max_length=1600)
+    work: FinalWork | None = None
+
+
+def final_work(adapter, threads: int) -> FinalWork | None:
+    """Read cheap final counters with the same policy in off and standard."""
+    try:
+        if isinstance(adapter, Highs):
+            info = adapter.model.getInfo()
+            if info.valid and info.mip_node_count >= 0:
+                return FinalWork(source="highs.info", scope="global", nodes=info.mip_node_count,
+                                 lp_iterations=None)
+        else:
+            from pyscipopt import SCIP_STAGE
+
+            model = adapter.model
+            if model.getStage() in (SCIP_STAGE.SOLVING, SCIP_STAGE.SOLVED):
+                return FinalWork(source="scip.api", scope="global" if threads == 1 else "solver_local",
+                                 nodes=model.getNTotalNodes(), lp_iterations=model.getNLPIterations())
+    except Exception:
+        # Optional work counters must never replace a completed solver result.
+        return None
+    return None

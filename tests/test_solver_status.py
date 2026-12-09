@@ -1,58 +1,22 @@
-from types import SimpleNamespace
-
 import pytest
 
 from miprism.executor import Measurement, RunSpec
 from miprism.scheduler import final_record
-from miprism.solvers import Gurobi, NativeOutput, extended
+from miprism.solvers import NativeOutput, extended
 from miprism.storage import Claim
 from miprism.worker import Observation
 
 
-@pytest.mark.parametrize(
-    "code,native,status",
-    [
-        (2, "OPTIMAL", "optimal"),
-        (9, "TIME_LIMIT", "time_limit"),
-        (12, "NUMERIC", "numerical_error"),
-        (16, "WORK_LIMIT", "other_limit"),
-        (17, "MEM_LIMIT", "memory_limit"),
-        (99, "99", "unknown"),
-    ],
-)
-def test_gurobi_maps_native_status_and_retains_number_semantics(code, native, status):
-    adapter = Gurobi.__new__(Gurobi)
-    adapter.api = SimpleNamespace(GRB=SimpleNamespace(INFINITY=1e100), GurobiError=ValueError)
-    attributes = {"Runtime": 0.0, "ObjVal": 0.0, "ObjBound": -1e100, "MIPGap": 1e100}
-    adapter.model = SimpleNamespace(
-        optimize=lambda: None,
-        Status=code,
-        SolCount=1,
-        getAttr=attributes.__getitem__,
-    )
-    result = adapter.solve(1)
-    assert (result.native_status, result.status) == (native, status)
-    assert result.solver_runtime_s == 0.0 and result.primal_bound.value == 0.0
-    assert result.dual_bound.kind == "neg_inf" and result.native_relative_gap.kind == "pos_inf"
-    assert result.evidence == "solver_reported"
-    adapter.model.SolCount = 0
-    assert adapter.solve(1).primal_bound.kind == "unknown"
+def test_gurobi_is_readable_on_the_wire_and_rejected_for_new_tasks():
+    from pydantic import ValidationError
 
+    from miprism.config import SolverConfig
+    from miprism.protocol.models import Solver
 
-def test_gurobi_probes_remote_settings_without_guessing_a_local_session():
-    reads = []
-    adapter = Gurobi.__new__(Gurobi)
-    adapter.api = SimpleNamespace(GurobiError=ValueError)
-
-    def settings(name):
-        reads.append(name)
-        return "remote" if name == "CSManager" else ""
-
-    adapter.environment = SimpleNamespace(getParam=settings)
-    assert adapter.remote_solving == "remote"
-    assert reads == ["ComputeServer", "CSManager"]
-    adapter.environment = SimpleNamespace(getParam=lambda name: "")
-    assert adapter.remote_solving == "unknown"
+    with pytest.raises(ValidationError, match="new tasks require HiGHS or SCIP"):
+        SolverConfig(name="gurobi")
+    old = Solver(name="gurobi", version="13.0.0", build_id=None)
+    assert Solver.model_validate_json(old.model_dump_json()) == old
 
 
 @pytest.mark.parametrize(

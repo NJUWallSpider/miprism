@@ -13,7 +13,7 @@ from miprism.common import MiprismError, atomic_write, file_lock
 from miprism.protocol.models import MAX_TASKS, SAFE_INT
 from miprism.protocol.policy import SENSITIVE_NAME, custom_suite_name
 
-SolverName = Literal["highs", "gurobi", "scip"]
+SolverName = Literal["highs", "scip"]
 SolverValue = bool | int | float | str
 SuiteName = Literal["smoke", "quick-v1", "miplib2017-v2"]
 PositiveInt = Annotated[int, Field(gt=0)]
@@ -55,17 +55,18 @@ def resolve_runs_dir(override: Path | None = None) -> Path:
     settings_path = user_config_dir() / "settings.toml"
     value = _read_settings(settings_path).get("runs_dir")
     if value is None:
-        home = os.environ.get("MIPRISM_HOME")
-        if home:
-            path = Path(home).expanduser()
-            if not path.is_absolute():
-                raise MiprismError("MIPRISM_HOME must be an absolute directory")
-        else:
-            path = Path.home() / ".miprism"
-        return _absolute_runs_dir(path / "runs")
+        return _absolute_runs_dir(miprism_home() / "runs")
     if not isinstance(value, str) or not value.strip():
         raise MiprismError(f"runs_dir must be a nonempty path in {settings_path}")
     return _absolute_runs_dir(Path(value), relative_to=settings_path.parent)
+
+
+def miprism_home() -> Path:
+    value = os.environ.get("MIPRISM_HOME")
+    path = Path(value).expanduser() if value else Path.home() / ".miprism"
+    if not path.is_absolute():
+        raise MiprismError("MIPRISM_HOME must be an absolute directory")
+    return path.resolve()
 
 
 def save_default_runs_dir(path: Path) -> Path:
@@ -157,9 +158,43 @@ class ExecutionConfig(Model):
     numa_policy: Literal["local-preferred"] = "local-preferred"
 
 
+class FeatureBudget(Model):
+    time_limit_s: PositiveInt = 120
+    memory_limit: str = "2GiB"
+
+    @field_validator("memory_limit")
+    @classmethod
+    def valid_memory(cls, value: str) -> str:
+        parse_bytes(value)
+        return value
+
+    @property
+    def memory_bytes(self) -> int:
+        return parse_bytes(self.memory_limit)
+
+
+class ObservabilityConfig(Model):
+    profile: Literal["standard-v1", "off"] = "standard-v1"
+    features: Literal["model-features-v1"] = "model-features-v1"
+    progress_min_interval_ms: Literal[1000] = 1000
+    resource_interval_ms: Literal[1000] = 1000
+    feature_budget: FeatureBudget = Field(default_factory=FeatureBudget)
+
+    @property
+    def enabled(self) -> bool:
+        return self.profile == "standard-v1"
+
+
 class SolverConfig(Model):
     name: SolverName
     parameters: dict[str, SolverValue] = Field(default_factory=dict)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def supported_solver(cls, value):
+        if value == "gurobi":
+            raise ValueError("Gurobi experiments can be read, but new tasks require HiGHS or SCIP")
+        return value
 
     @field_validator("parameters")
     @classmethod
@@ -175,12 +210,20 @@ class SolverConfig(Model):
 
 
 class ExperimentConfig(Model):
-    schema_version: Literal[1] = 1
+    schema_version: Literal[2] = 2
     name: str = Field(default="benchmark", min_length=1, max_length=120)
     instances: InstanceConfig
     benchmark: BenchmarkConfig = Field(default_factory=BenchmarkConfig)
     execution: ExecutionConfig = Field(default_factory=ExecutionConfig)
+    observability: ObservabilityConfig = Field(default_factory=ObservabilityConfig)
     solvers: tuple[SolverConfig, ...] = Field(min_length=1)
+
+    @model_validator(mode="before")
+    @classmethod
+    def upgrade_config(cls, value):
+        if isinstance(value, dict) and value.get("schema_version") == 1:
+            return value | {"schema_version": 2}
+        return value
 
     @field_validator("solvers")
     @classmethod
@@ -270,4 +313,12 @@ def experiment_command(config: ExperimentConfig, runs_dir: Path) -> str:
     ]
     if config.execution.container:
         arguments.append("--container")
+    observation = config.observability
+    if not observation.enabled:
+        arguments += ["--observe", "off"]
+    if observation.feature_budget != FeatureBudget():
+        arguments += [
+            "--feature-time-limit", str(observation.feature_budget.time_limit_s),
+            "--feature-memory-limit", observation.feature_budget.memory_limit,
+        ]
     return shlex.join(arguments)

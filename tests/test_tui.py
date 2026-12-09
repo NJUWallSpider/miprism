@@ -32,10 +32,9 @@ def test_fetch_local_first_and_cancel_confirmation(sample, tmp_path, monkeypatch
     asyncio.run(flow())
 
 
-def test_configuration_preview_transitions_to_live_dashboard(hardware, tmp_path, monkeypatch):
+def test_configuration_preview_transitions_to_live_dashboard(hardware, tmp_path, monkeypatch, fake_solver):
     highs = SolverInfo(name="highs", version="test", available=True)
     monkeypatch.setattr(ui, "available_solvers", lambda: (highs,))
-    monkeypatch.setattr("miprism.planner.inspect_solver", lambda _: highs)
     started = []
 
     def action(plan, hardware, root, stop, update):

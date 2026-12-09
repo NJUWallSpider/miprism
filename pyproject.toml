@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "miprism"
-version = "0.1.2"
+version = "0.2.0"
 description = "Reproducible MILP benchmarking on Linux"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -16,12 +16,12 @@ dependencies = [
   "textual>=3,<9",
   "tomli-w>=1.2,<2",
   "typer>=0.15,<1",
+  "zstandard>=0.23,<1",
 ]
 
 [project.optional-dependencies]
-highs = ["highspy>=1.12,<2"]
-gurobi = ["gurobipy>=12,<15"]
-scip = ["pyscipopt>=6,<7"]
+highs = ["highspy==1.16.1", "numpy>=2,<3", "scipy>=1.15,<2"]
+scip = ["pyscipopt==6.3.0", "highspy==1.16.1", "numpy>=2,<3", "scipy>=1.15,<2"]
 publish = ["keyring>=25,<27"]
 
 [project.scripts]

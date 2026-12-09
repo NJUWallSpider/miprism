@@ -1,0 +1,1104 @@
+{
+  "id": "metrics-v1",
+  "fields": {
+    "bound.primal": {
+      "type": "extended",
+      "unit": "objective",
+      "sources": [
+        "highs.mip_callback",
+        "highs.log",
+        "scip.event",
+        "scip.log",
+        "scip.concurrent_log"
+      ],
+      "scope": "global",
+      "semantics": "global original objective bounds",
+      "stages": [
+        "setup",
+        "read_model",
+        "presolve",
+        "root",
+        "search",
+        "finalize",
+        "unknown"
+      ],
+      "capability": "observe:bound.primal",
+      "objective_space": "original",
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "bound.dual": {
+      "type": "extended",
+      "unit": "objective",
+      "sources": [
+        "highs.mip_callback",
+        "highs.log",
+        "scip.event",
+        "scip.log",
+        "scip.concurrent_log"
+      ],
+      "scope": "global",
+      "semantics": "global original objective bounds",
+      "stages": [
+        "setup",
+        "read_model",
+        "presolve",
+        "root",
+        "search",
+        "finalize",
+        "unknown"
+      ],
+      "capability": "observe:bound.dual",
+      "objective_space": "original",
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "gap.native": {
+      "type": "extended",
+      "unit": "fraction",
+      "sources": [
+        "highs.mip_callback",
+        "highs.log",
+        "scip.event",
+        "scip.log",
+        "scip.concurrent_log"
+      ],
+      "scope": "global",
+      "semantics": "native solver gap formula",
+      "stages": [
+        "setup",
+        "read_model",
+        "presolve",
+        "root",
+        "search",
+        "finalize",
+        "unknown"
+      ],
+      "capability": "observe:gap.native",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "work.nodes_processed": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "highs.mip_callback",
+        "highs.log",
+        "highs.final",
+        "scip.event",
+        "scip.log",
+        "scip.final"
+      ],
+      "scope": "source",
+      "semantics": "cumulative as defined by source and epoch",
+      "stages": [
+        "setup",
+        "read_model",
+        "presolve",
+        "root",
+        "search",
+        "finalize",
+        "unknown"
+      ],
+      "capability": "observe:work.nodes_processed",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "work.lp_iterations": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "highs.mip_callback",
+        "highs.log",
+        "highs.final",
+        "scip.event",
+        "scip.log",
+        "scip.final"
+      ],
+      "scope": "source",
+      "semantics": "cumulative as defined by source and epoch",
+      "stages": [
+        "setup",
+        "read_model",
+        "presolve",
+        "root",
+        "search",
+        "finalize",
+        "unknown"
+      ],
+      "capability": "observe:work.lp_iterations",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "work.nodes_open": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "scip.event",
+        "scip.log",
+        "highs.log"
+      ],
+      "scope": "source",
+      "semantics": "instantaneous",
+      "stages": [
+        "setup",
+        "read_model",
+        "presolve",
+        "root",
+        "search",
+        "finalize",
+        "unknown"
+      ],
+      "capability": "observe:work.nodes_open",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "work.solutions_found": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "scip.event",
+        "scip.log",
+        "scip.final"
+      ],
+      "scope": "source",
+      "semantics": "native cumulative counter",
+      "stages": [
+        "setup",
+        "read_model",
+        "presolve",
+        "root",
+        "search",
+        "finalize",
+        "unknown"
+      ],
+      "capability": "observe:work.solutions_found",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "work.cuts_applied": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "scip.event",
+        "scip.log",
+        "scip.final"
+      ],
+      "scope": "source",
+      "semantics": "native cumulative counter",
+      "stages": [
+        "setup",
+        "read_model",
+        "presolve",
+        "root",
+        "search",
+        "finalize",
+        "unknown"
+      ],
+      "capability": "observe:work.cuts_applied",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "scip.work.total_nodes": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "scip.event",
+        "scip.log",
+        "scip.final"
+      ],
+      "scope": "source",
+      "semantics": "native cumulative counter",
+      "stages": [
+        "setup",
+        "read_model",
+        "presolve",
+        "root",
+        "search",
+        "finalize",
+        "unknown"
+      ],
+      "capability": "observe:scip.work.total_nodes",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "scip.work.current_nodes": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "scip.event",
+        "scip.log",
+        "scip.final"
+      ],
+      "scope": "source",
+      "semantics": "native cumulative counter",
+      "stages": [
+        "setup",
+        "read_model",
+        "presolve",
+        "root",
+        "search",
+        "finalize",
+        "unknown"
+      ],
+      "capability": "observe:scip.work.current_nodes",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "scip.work.lps": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "scip.event",
+        "scip.log",
+        "scip.final"
+      ],
+      "scope": "source",
+      "semantics": "native cumulative counter",
+      "stages": [
+        "setup",
+        "read_model",
+        "presolve",
+        "root",
+        "search",
+        "finalize",
+        "unknown"
+      ],
+      "capability": "observe:scip.work.lps",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "scip.work.best_solutions_found": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "scip.event",
+        "scip.log",
+        "scip.final"
+      ],
+      "scope": "source",
+      "semantics": "native cumulative counter",
+      "stages": [
+        "setup",
+        "read_model",
+        "presolve",
+        "root",
+        "search",
+        "finalize",
+        "unknown"
+      ],
+      "capability": "observe:scip.work.best_solutions_found",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "highs.work.cuts_in_pool": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "highs.log"
+      ],
+      "scope": "source",
+      "semantics": "native displayed counter",
+      "stages": [
+        "setup",
+        "read_model",
+        "presolve",
+        "root",
+        "search",
+        "finalize",
+        "unknown"
+      ],
+      "capability": "observe:highs.work.cuts_in_pool",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "highs.work.active_cuts": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "highs.log"
+      ],
+      "scope": "source",
+      "semantics": "native displayed counter",
+      "stages": [
+        "setup",
+        "read_model",
+        "presolve",
+        "root",
+        "search",
+        "finalize",
+        "unknown"
+      ],
+      "capability": "observe:highs.work.active_cuts",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "highs.work.conflicts": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "highs.log"
+      ],
+      "scope": "source",
+      "semantics": "native displayed counter",
+      "stages": [
+        "setup",
+        "read_model",
+        "presolve",
+        "root",
+        "search",
+        "finalize",
+        "unknown"
+      ],
+      "capability": "observe:highs.work.conflicts",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "tree.depth": {
+      "type": "uint",
+      "unit": "level",
+      "sources": [
+        "scip.event",
+        "scip.log"
+      ],
+      "scope": "source",
+      "semantics": "focused node depth",
+      "stages": [
+        "setup",
+        "read_model",
+        "presolve",
+        "root",
+        "search",
+        "finalize",
+        "unknown"
+      ],
+      "capability": "observe:tree.depth",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "presolve.rows_before": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "highs.log",
+        "highs.final",
+        "scip.event",
+        "scip.log",
+        "scip.final"
+      ],
+      "scope": "source",
+      "semantics": "source counts; SCIP after counts refer to the transformed problem",
+      "stages": [
+        "presolve",
+        "unknown"
+      ],
+      "capability": "observe:presolve.rows_before",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "presolve.cols_before": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "highs.log",
+        "highs.final",
+        "scip.event",
+        "scip.log",
+        "scip.final"
+      ],
+      "scope": "source",
+      "semantics": "source counts; SCIP after counts refer to the transformed problem",
+      "stages": [
+        "presolve",
+        "unknown"
+      ],
+      "capability": "observe:presolve.cols_before",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "presolve.nnz_before": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "highs.log",
+        "highs.final",
+        "scip.event",
+        "scip.log",
+        "scip.final"
+      ],
+      "scope": "source",
+      "semantics": "source counts; SCIP after counts refer to the transformed problem",
+      "stages": [
+        "presolve",
+        "unknown"
+      ],
+      "capability": "observe:presolve.nnz_before",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "presolve.rows_after": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "highs.log",
+        "highs.final",
+        "scip.event",
+        "scip.log",
+        "scip.final"
+      ],
+      "scope": "source",
+      "semantics": "source counts; SCIP after counts refer to the transformed problem",
+      "stages": [
+        "presolve",
+        "unknown"
+      ],
+      "capability": "observe:presolve.rows_after",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "presolve.cols_after": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "highs.log",
+        "highs.final",
+        "scip.event",
+        "scip.log",
+        "scip.final"
+      ],
+      "scope": "source",
+      "semantics": "source counts; SCIP after counts refer to the transformed problem",
+      "stages": [
+        "presolve",
+        "unknown"
+      ],
+      "capability": "observe:presolve.cols_after",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "presolve.nnz_after": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "highs.log",
+        "highs.final",
+        "scip.event",
+        "scip.log",
+        "scip.final"
+      ],
+      "scope": "source",
+      "semantics": "source counts; SCIP after counts refer to the transformed problem",
+      "stages": [
+        "presolve",
+        "unknown"
+      ],
+      "capability": "observe:presolve.nnz_after",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "presolve.rounds": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "highs.log",
+        "highs.final",
+        "scip.event",
+        "scip.log",
+        "scip.final"
+      ],
+      "scope": "source",
+      "semantics": "source counts; SCIP after counts refer to the transformed problem",
+      "stages": [
+        "presolve",
+        "unknown"
+      ],
+      "capability": "observe:presolve.rounds",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "presolve.rows_eliminated_fraction": {
+      "type": "number",
+      "unit": "fraction",
+      "sources": [
+        "highs.log"
+      ],
+      "scope": "source",
+      "semantics": "one minus reduced/original dimension; permits expansion",
+      "stages": [
+        "presolve"
+      ],
+      "capability": "observe:presolve.rows_eliminated_fraction",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "presolve.cols_eliminated_fraction": {
+      "type": "number",
+      "unit": "fraction",
+      "sources": [
+        "highs.log"
+      ],
+      "scope": "source",
+      "semantics": "one minus reduced/original dimension; permits expansion",
+      "stages": [
+        "presolve"
+      ],
+      "capability": "observe:presolve.cols_eliminated_fraction",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "presolve.nnz_eliminated_fraction": {
+      "type": "number",
+      "unit": "fraction",
+      "sources": [
+        "highs.log"
+      ],
+      "scope": "source",
+      "semantics": "one minus reduced/original dimension; permits expansion",
+      "stages": [
+        "presolve"
+      ],
+      "capability": "observe:presolve.nnz_eliminated_fraction",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "presolve.status": {
+      "type": "presolve_status",
+      "unit": "enum",
+      "sources": [
+        "highs.log",
+        "scip.log"
+      ],
+      "scope": "source",
+      "semantics": "native summary status",
+      "stages": [
+        "presolve"
+      ],
+      "capability": "observe:presolve.status",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "root.initial_lp_time_s": {
+      "type": "nonnegative",
+      "unit": "seconds",
+      "sources": [
+        "scip.event",
+        "scip.log"
+      ],
+      "scope": "source",
+      "semantics": "time to first observed root LP",
+      "stages": [
+        "root"
+      ],
+      "capability": "observe:root.initial_lp_time_s",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "root.initial_lp_iterations": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "scip.event",
+        "scip.log"
+      ],
+      "scope": "source",
+      "semantics": "native root counters",
+      "stages": [
+        "root"
+      ],
+      "capability": "observe:root.initial_lp_iterations",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "root.lp_count": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "scip.event",
+        "scip.log"
+      ],
+      "scope": "source",
+      "semantics": "native root counters",
+      "stages": [
+        "root"
+      ],
+      "capability": "observe:root.lp_count",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "root.cuts_applied": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "scip.event",
+        "scip.log"
+      ],
+      "scope": "source",
+      "semantics": "native root counters",
+      "stages": [
+        "root"
+      ],
+      "capability": "observe:root.cuts_applied",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "root.fractional_candidates": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "scip.event",
+        "scip.log"
+      ],
+      "scope": "source",
+      "semantics": "native root counters",
+      "stages": [
+        "root"
+      ],
+      "capability": "observe:root.fractional_candidates",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "scip.root.initial_lp_objective": {
+      "type": "extended",
+      "unit": "objective",
+      "sources": [
+        "scip.event",
+        "scip.log",
+        "highs.log"
+      ],
+      "scope": "source",
+      "semantics": "source objective space; distinct from global root bound",
+      "stages": [
+        "root"
+      ],
+      "capability": "observe:scip.root.initial_lp_objective",
+      "objective_space": "source_specific",
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "highs.root.display_relaxation": {
+      "type": "extended",
+      "unit": "objective",
+      "sources": [
+        "scip.event",
+        "scip.log",
+        "highs.log"
+      ],
+      "scope": "source",
+      "semantics": "source objective space; distinct from global root bound",
+      "stages": [
+        "root"
+      ],
+      "capability": "observe:highs.root.display_relaxation",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "root.final_dual_bound": {
+      "type": "extended",
+      "unit": "objective",
+      "sources": [
+        "scip.event",
+        "scip.final"
+      ],
+      "scope": "source",
+      "semantics": "original objective-space final root bound",
+      "stages": [
+        "root"
+      ],
+      "capability": "observe:root.final_dual_bound",
+      "objective_space": "original",
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "resource.cpu_usage_ns": {
+      "type": "uint",
+      "unit": "ns",
+      "sources": [
+        "cgroup_v2"
+      ],
+      "scope": "cgroup",
+      "semantics": "usage in measured subtree",
+      "stages": [
+        "unknown"
+      ],
+      "capability": "observe:resource.cpu_usage_ns",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "resource.cpu_user_ns": {
+      "type": "uint",
+      "unit": "ns",
+      "sources": [
+        "cgroup_v2"
+      ],
+      "scope": "cgroup",
+      "semantics": "usage in measured subtree",
+      "stages": [
+        "unknown"
+      ],
+      "capability": "observe:resource.cpu_user_ns",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "resource.cpu_system_ns": {
+      "type": "uint",
+      "unit": "ns",
+      "sources": [
+        "cgroup_v2"
+      ],
+      "scope": "cgroup",
+      "semantics": "usage in measured subtree",
+      "stages": [
+        "unknown"
+      ],
+      "capability": "observe:resource.cpu_system_ns",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "resource.memory_current_bytes": {
+      "type": "uint",
+      "unit": "bytes",
+      "sources": [
+        "cgroup_v2"
+      ],
+      "scope": "cgroup",
+      "semantics": "subtree instantaneous memory, peak memory, or cumulative I/O",
+      "stages": [
+        "unknown"
+      ],
+      "capability": "observe:resource.memory_current_bytes",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "resource.memory_peak_bytes": {
+      "type": "uint",
+      "unit": "bytes",
+      "sources": [
+        "cgroup_v2"
+      ],
+      "scope": "cgroup",
+      "semantics": "subtree instantaneous memory, peak memory, or cumulative I/O",
+      "stages": [
+        "unknown"
+      ],
+      "capability": "observe:resource.memory_peak_bytes",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "resource.io_read_bytes": {
+      "type": "uint",
+      "unit": "bytes",
+      "sources": [
+        "cgroup_v2"
+      ],
+      "scope": "cgroup",
+      "semantics": "subtree instantaneous memory, peak memory, or cumulative I/O",
+      "stages": [
+        "unknown"
+      ],
+      "capability": "observe:resource.io_read_bytes",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "resource.io_write_bytes": {
+      "type": "uint",
+      "unit": "bytes",
+      "sources": [
+        "cgroup_v2"
+      ],
+      "scope": "cgroup",
+      "semantics": "subtree instantaneous memory, peak memory, or cumulative I/O",
+      "stages": [
+        "unknown"
+      ],
+      "capability": "observe:resource.io_write_bytes",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "resource.oom_events": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "cgroup_v2"
+      ],
+      "scope": "cgroup",
+      "semantics": "cumulative subtree events",
+      "stages": [
+        "unknown"
+      ],
+      "capability": "observe:resource.oom_events",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "resource.oom_kills": {
+      "type": "uint",
+      "unit": "count",
+      "sources": [
+        "cgroup_v2"
+      ],
+      "scope": "cgroup",
+      "semantics": "cumulative subtree events",
+      "stages": [
+        "unknown"
+      ],
+      "capability": "observe:resource.oom_kills",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "resource.cpu_utilization": {
+      "type": "nonnegative",
+      "unit": "fraction",
+      "sources": [
+        "cgroup_v2"
+      ],
+      "scope": "cgroup",
+      "semantics": "CPU delta / elapsed delta, allocation fraction divided by CPU count",
+      "stages": [
+        "unknown"
+      ],
+      "capability": "observe:resource.cpu_utilization",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    },
+    "resource.cpu_allocation_fraction": {
+      "type": "nonnegative",
+      "unit": "fraction",
+      "sources": [
+        "cgroup_v2"
+      ],
+      "scope": "cgroup",
+      "semantics": "CPU delta / elapsed delta, allocation fraction divided by CPU count",
+      "stages": [
+        "unknown"
+      ],
+      "capability": "observe:resource.cpu_allocation_fraction",
+      "objective_space": null,
+      "precision": {
+        "highs.log": "display_rounded",
+        "scip.log": "display_rounded",
+        "scip.concurrent_log": "display_rounded",
+        "default": "native"
+      }
+    }
+  }
+}

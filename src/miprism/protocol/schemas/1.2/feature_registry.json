@@ -1,0 +1,2319 @@
+{
+  "id": "model-features-v1",
+  "fields": {
+    "size.rows": {
+      "type": "uint",
+      "unit": "count",
+      "population": "canonical matrix"
+    },
+    "size.cols": {
+      "type": "uint",
+      "unit": "count",
+      "population": "canonical matrix"
+    },
+    "size.nnz": {
+      "type": "uint",
+      "unit": "count",
+      "population": "canonical matrix"
+    },
+    "size.density": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "row/column positions"
+    },
+    "size.rows_per_col": {
+      "type": "number",
+      "unit": "ratio",
+      "population": "canonical matrix"
+    },
+    "size.nnz_per_row": {
+      "type": "number",
+      "unit": "ratio",
+      "population": "canonical matrix"
+    },
+    "size.nnz_per_col": {
+      "type": "number",
+      "unit": "ratio",
+      "population": "canonical matrix"
+    },
+    "vars.binary.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "columns"
+    },
+    "vars.general_integer.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "columns"
+    },
+    "vars.continuous.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "columns"
+    },
+    "vars.semi_integer.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "columns"
+    },
+    "vars.semi_continuous.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "columns"
+    },
+    "vars.other.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "columns"
+    },
+    "vars.fixed.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "columns"
+    },
+    "vars.free.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "columns"
+    },
+    "vars.lower_only.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "columns"
+    },
+    "vars.upper_only.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "columns"
+    },
+    "vars.boxed.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "columns"
+    },
+    "vars.zero_lb.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "columns"
+    },
+    "vars.zero_ub.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "columns"
+    },
+    "vars.restricted_binary_domain.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "columns"
+    },
+    "vars.binary.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "columns"
+    },
+    "vars.general_integer.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "columns"
+    },
+    "vars.continuous.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "columns"
+    },
+    "vars.semi_integer.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "columns"
+    },
+    "vars.semi_continuous.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "columns"
+    },
+    "vars.other.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "columns"
+    },
+    "vars.fixed.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "columns"
+    },
+    "vars.free.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "columns"
+    },
+    "vars.lower_only.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "columns"
+    },
+    "vars.upper_only.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "columns"
+    },
+    "vars.boxed.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "columns"
+    },
+    "vars.zero_lb.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "columns"
+    },
+    "vars.zero_ub.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "columns"
+    },
+    "vars.restricted_binary_domain.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "columns"
+    },
+    "rows.equality.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "rows.lower_only.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "rows.upper_only.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "rows.ranged.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "rows.free.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "rows.empty.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "rows.redundant_empty_candidate.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "rows.contradictory_empty_candidate.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "rows.equality.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "rows.lower_only.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "rows.upper_only.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "rows.ranged.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "rows.free.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "rows.empty.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "rows.redundant_empty_candidate.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "rows.contradictory_empty_candidate.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.binary_only.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.unit_binary.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.packing.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.covering.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.partitioning.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.cardinality_upper.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.cardinality_lower.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.cardinality_equality.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.knapsack_upper.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.knapsack_lower.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.knapsack_equality.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.mixed_integer_linear.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.continuous_only.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.general.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.binary_only.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.unit_binary.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.packing.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.covering.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.partitioning.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.cardinality_upper.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.cardinality_lower.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.cardinality_equality.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.knapsack_upper.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.knapsack_lower.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.knapsack_equality.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.mixed_integer_linear.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.continuous_only.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.general.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.primary.partitioning.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.primary.packing.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.primary.covering.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.primary.cardinality_equality.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.primary.cardinality_upper.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.primary.cardinality_lower.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.primary.knapsack_equality.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.primary.knapsack_upper.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.primary.knapsack_lower.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.primary.other.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.primary.partitioning.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.primary.packing.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.primary.covering.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.primary.cardinality_equality.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.primary.cardinality_upper.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.primary.cardinality_lower.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.primary.knapsack_equality.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.primary.knapsack_upper.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.primary.knapsack_lower.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.primary.other.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.binary_only.eligible_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "eligible binary rows"
+    },
+    "class.unit_binary.eligible_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "eligible binary rows"
+    },
+    "class.packing.eligible_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "eligible binary rows"
+    },
+    "class.covering.eligible_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "eligible binary rows"
+    },
+    "class.partitioning.eligible_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "eligible binary rows"
+    },
+    "class.cardinality_upper.eligible_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "eligible binary rows"
+    },
+    "class.cardinality_lower.eligible_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "eligible binary rows"
+    },
+    "class.cardinality_equality.eligible_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "eligible binary rows"
+    },
+    "class.knapsack_upper.eligible_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "eligible binary rows"
+    },
+    "class.knapsack_lower.eligible_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "eligible binary rows"
+    },
+    "class.knapsack_equality.eligible_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "eligible binary rows"
+    },
+    "class.mixed_integer_linear.eligible_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "eligible binary rows"
+    },
+    "class.continuous_only.eligible_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "eligible binary rows"
+    },
+    "class.general.eligible_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "eligible binary rows"
+    },
+    "class.eligible_binary.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.recognized.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows"
+    },
+    "class.eligible_binary.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "class.recognized.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "rows"
+    },
+    "degree.row_nnz.zero.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "row_nnz"
+    },
+    "degree.row_nnz.singleton.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "row_nnz"
+    },
+    "degree.row_nnz.doubleton.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "row_nnz"
+    },
+    "degree.row_nnz.ge32.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "row_nnz"
+    },
+    "degree.row_nnz.ge256.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "row_nnz"
+    },
+    "degree.row_nnz.ge1024.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "row_nnz"
+    },
+    "degree.row_nnz.zero.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "row_nnz"
+    },
+    "degree.row_nnz.singleton.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "row_nnz"
+    },
+    "degree.row_nnz.doubleton.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "row_nnz"
+    },
+    "degree.row_nnz.ge32.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "row_nnz"
+    },
+    "degree.row_nnz.ge256.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "row_nnz"
+    },
+    "degree.row_nnz.ge1024.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "row_nnz"
+    },
+    "degree.col_nnz.zero.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "col_nnz"
+    },
+    "degree.col_nnz.singleton.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "col_nnz"
+    },
+    "degree.col_nnz.doubleton.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "col_nnz"
+    },
+    "degree.col_nnz.ge32.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "col_nnz"
+    },
+    "degree.col_nnz.ge256.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "col_nnz"
+    },
+    "degree.col_nnz.ge1024.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "col_nnz"
+    },
+    "degree.col_nnz.zero.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "col_nnz"
+    },
+    "degree.col_nnz.singleton.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "col_nnz"
+    },
+    "degree.col_nnz.doubleton.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "col_nnz"
+    },
+    "degree.col_nnz.ge32.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "col_nnz"
+    },
+    "degree.col_nnz.ge256.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "col_nnz"
+    },
+    "degree.col_nnz.ge1024.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "col_nnz"
+    },
+    "degree.binary_nnz_per_row.zero.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "binary_nnz_per_row"
+    },
+    "degree.binary_nnz_per_row.singleton.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "binary_nnz_per_row"
+    },
+    "degree.binary_nnz_per_row.doubleton.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "binary_nnz_per_row"
+    },
+    "degree.binary_nnz_per_row.ge32.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "binary_nnz_per_row"
+    },
+    "degree.binary_nnz_per_row.ge256.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "binary_nnz_per_row"
+    },
+    "degree.binary_nnz_per_row.ge1024.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "binary_nnz_per_row"
+    },
+    "degree.binary_nnz_per_row.zero.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "binary_nnz_per_row"
+    },
+    "degree.binary_nnz_per_row.singleton.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "binary_nnz_per_row"
+    },
+    "degree.binary_nnz_per_row.doubleton.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "binary_nnz_per_row"
+    },
+    "degree.binary_nnz_per_row.ge32.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "binary_nnz_per_row"
+    },
+    "degree.binary_nnz_per_row.ge256.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "binary_nnz_per_row"
+    },
+    "degree.binary_nnz_per_row.ge1024.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "binary_nnz_per_row"
+    },
+    "degree.integer_nnz_per_row.zero.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "integer_nnz_per_row"
+    },
+    "degree.integer_nnz_per_row.singleton.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "integer_nnz_per_row"
+    },
+    "degree.integer_nnz_per_row.doubleton.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "integer_nnz_per_row"
+    },
+    "degree.integer_nnz_per_row.ge32.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "integer_nnz_per_row"
+    },
+    "degree.integer_nnz_per_row.ge256.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "integer_nnz_per_row"
+    },
+    "degree.integer_nnz_per_row.ge1024.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "integer_nnz_per_row"
+    },
+    "degree.integer_nnz_per_row.zero.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "integer_nnz_per_row"
+    },
+    "degree.integer_nnz_per_row.singleton.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "integer_nnz_per_row"
+    },
+    "degree.integer_nnz_per_row.doubleton.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "integer_nnz_per_row"
+    },
+    "degree.integer_nnz_per_row.ge32.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "integer_nnz_per_row"
+    },
+    "degree.integer_nnz_per_row.ge256.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "integer_nnz_per_row"
+    },
+    "degree.integer_nnz_per_row.ge1024.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "integer_nnz_per_row"
+    },
+    "matrix.positive_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "matrix nonzeros"
+    },
+    "matrix.negative_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "matrix nonzeros"
+    },
+    "matrix.unit_abs_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "matrix nonzeros"
+    },
+    "matrix.integral_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "matrix nonzeros"
+    },
+    "matrix.binary_column_nnz_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "matrix nonzeros"
+    },
+    "matrix.integer_column_nnz_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "matrix nonzeros"
+    },
+    "scale.min_abs": {
+      "type": "number",
+      "unit": "coefficient",
+      "population": "matrix nonzeros"
+    },
+    "scale.max_abs": {
+      "type": "number",
+      "unit": "coefficient",
+      "population": "matrix nonzeros"
+    },
+    "scale.log10_dynamism": {
+      "type": "number",
+      "unit": "log10_ratio",
+      "population": "matrix nonzeros"
+    },
+    "objective.sense": {
+      "type": "sense",
+      "unit": "enum",
+      "population": "objective"
+    },
+    "objective.offset": {
+      "type": "number",
+      "unit": "objective_value",
+      "population": "objective"
+    },
+    "objective.nonzero_count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "columns"
+    },
+    "objective.nonzero_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "columns"
+    },
+    "objective.positive_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "nonzero objective coefficients"
+    },
+    "objective.negative_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "nonzero objective coefficients"
+    },
+    "objective.integral_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "nonzero objective coefficients"
+    },
+    "objective.binary_support_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "nonzero objective coefficients"
+    },
+    "objective.integer_support_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "nonzero objective coefficients"
+    },
+    "objective.log10_dynamism": {
+      "type": "number",
+      "unit": "log10_ratio",
+      "population": "nonzero objective coefficients"
+    },
+    "rhs.zero_rhs_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "finite RHS values"
+    },
+    "rhs.log10_dynamism": {
+      "type": "number",
+      "unit": "log10_ratio",
+      "population": "finite nonzero RHS values"
+    },
+    "bounds.fixed.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "columns"
+    },
+    "bounds.negative_lower.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "columns"
+    },
+    "bounds.positive_upper.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "columns"
+    },
+    "bounds.fixed.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "columns"
+    },
+    "bounds.negative_lower.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "columns"
+    },
+    "bounds.positive_upper.fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "columns"
+    },
+    "graph.vertices": {
+      "type": "uint",
+      "unit": "count",
+      "population": "bipartite support graph"
+    },
+    "graph.edges": {
+      "type": "uint",
+      "unit": "count",
+      "population": "bipartite support graph"
+    },
+    "graph.components": {
+      "type": "uint",
+      "unit": "count",
+      "population": "bipartite support graph"
+    },
+    "graph.isolated_rows": {
+      "type": "uint",
+      "unit": "count",
+      "population": "bipartite support graph"
+    },
+    "graph.isolated_cols": {
+      "type": "uint",
+      "unit": "count",
+      "population": "bipartite support graph"
+    },
+    "graph.largest_row_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "corresponding rows, columns or edges"
+    },
+    "graph.largest_col_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "corresponding rows, columns or edges"
+    },
+    "graph.largest_edge_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "corresponding rows, columns or edges"
+    },
+    "decomp.nontrivial_components": {
+      "type": "uint",
+      "unit": "count",
+      "population": "graph after removing hubs"
+    },
+    "decomp.hub_row_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "corresponding rows, columns or retained vertices"
+    },
+    "decomp.hub_col_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "corresponding rows, columns or retained vertices"
+    },
+    "decomp.linking_row_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "corresponding rows, columns or retained vertices"
+    },
+    "decomp.linking_col_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "corresponding rows, columns or retained vertices"
+    },
+    "decomp.largest_component_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "corresponding rows, columns or retained vertices"
+    },
+    "repeat.row.structural.groups": {
+      "type": "uint",
+      "unit": "count",
+      "population": "row groups of size at least two"
+    },
+    "repeat.row.structural.covered_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "row count"
+    },
+    "repeat.row.exact.groups": {
+      "type": "uint",
+      "unit": "count",
+      "population": "row groups of size at least two"
+    },
+    "repeat.row.exact.covered_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "row count"
+    },
+    "repeat.col.structural.groups": {
+      "type": "uint",
+      "unit": "count",
+      "population": "col groups of size at least two"
+    },
+    "repeat.col.structural.covered_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "col count"
+    },
+    "repeat.col.exact.groups": {
+      "type": "uint",
+      "unit": "count",
+      "population": "col groups of size at least two"
+    },
+    "repeat.col.exact.covered_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "col count"
+    },
+    "repeat.col.type_aware.groups": {
+      "type": "uint",
+      "unit": "count",
+      "population": "col groups of size at least two"
+    },
+    "repeat.col.type_aware.covered_fraction": {
+      "type": "fraction",
+      "unit": "fraction",
+      "population": "col count"
+    },
+    "degree.row_nnz.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "degree.row_nnz"
+    },
+    "degree.row_nnz.min": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.row_nnz"
+    },
+    "degree.row_nnz.max": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.row_nnz"
+    },
+    "degree.row_nnz.mean": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.row_nnz"
+    },
+    "degree.row_nnz.std": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.row_nnz"
+    },
+    "degree.row_nnz.p10": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.row_nnz"
+    },
+    "degree.row_nnz.p25": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.row_nnz"
+    },
+    "degree.row_nnz.p50": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.row_nnz"
+    },
+    "degree.row_nnz.p75": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.row_nnz"
+    },
+    "degree.row_nnz.p90": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.row_nnz"
+    },
+    "degree.row_nnz.p99": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.row_nnz"
+    },
+    "degree.col_nnz.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "degree.col_nnz"
+    },
+    "degree.col_nnz.min": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.col_nnz"
+    },
+    "degree.col_nnz.max": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.col_nnz"
+    },
+    "degree.col_nnz.mean": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.col_nnz"
+    },
+    "degree.col_nnz.std": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.col_nnz"
+    },
+    "degree.col_nnz.p10": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.col_nnz"
+    },
+    "degree.col_nnz.p25": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.col_nnz"
+    },
+    "degree.col_nnz.p50": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.col_nnz"
+    },
+    "degree.col_nnz.p75": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.col_nnz"
+    },
+    "degree.col_nnz.p90": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.col_nnz"
+    },
+    "degree.col_nnz.p99": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.col_nnz"
+    },
+    "degree.binary_nnz_per_row.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "degree.binary_nnz_per_row"
+    },
+    "degree.binary_nnz_per_row.min": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.binary_nnz_per_row"
+    },
+    "degree.binary_nnz_per_row.max": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.binary_nnz_per_row"
+    },
+    "degree.binary_nnz_per_row.mean": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.binary_nnz_per_row"
+    },
+    "degree.binary_nnz_per_row.std": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.binary_nnz_per_row"
+    },
+    "degree.binary_nnz_per_row.p10": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.binary_nnz_per_row"
+    },
+    "degree.binary_nnz_per_row.p25": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.binary_nnz_per_row"
+    },
+    "degree.binary_nnz_per_row.p50": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.binary_nnz_per_row"
+    },
+    "degree.binary_nnz_per_row.p75": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.binary_nnz_per_row"
+    },
+    "degree.binary_nnz_per_row.p90": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.binary_nnz_per_row"
+    },
+    "degree.binary_nnz_per_row.p99": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.binary_nnz_per_row"
+    },
+    "degree.integer_nnz_per_row.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "degree.integer_nnz_per_row"
+    },
+    "degree.integer_nnz_per_row.min": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.integer_nnz_per_row"
+    },
+    "degree.integer_nnz_per_row.max": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.integer_nnz_per_row"
+    },
+    "degree.integer_nnz_per_row.mean": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.integer_nnz_per_row"
+    },
+    "degree.integer_nnz_per_row.std": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.integer_nnz_per_row"
+    },
+    "degree.integer_nnz_per_row.p10": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.integer_nnz_per_row"
+    },
+    "degree.integer_nnz_per_row.p25": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.integer_nnz_per_row"
+    },
+    "degree.integer_nnz_per_row.p50": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.integer_nnz_per_row"
+    },
+    "degree.integer_nnz_per_row.p75": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.integer_nnz_per_row"
+    },
+    "degree.integer_nnz_per_row.p90": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.integer_nnz_per_row"
+    },
+    "degree.integer_nnz_per_row.p99": {
+      "type": "number",
+      "unit": "nonzeros",
+      "population": "degree.integer_nnz_per_row"
+    },
+    "matrix.abs_nonzero_coef.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "absolute nonzero matrix coefficients"
+    },
+    "matrix.abs_nonzero_coef.min": {
+      "type": "number",
+      "unit": "coefficient",
+      "population": "absolute nonzero matrix coefficients"
+    },
+    "matrix.abs_nonzero_coef.max": {
+      "type": "number",
+      "unit": "coefficient",
+      "population": "absolute nonzero matrix coefficients"
+    },
+    "matrix.abs_nonzero_coef.mean": {
+      "type": "number",
+      "unit": "coefficient",
+      "population": "absolute nonzero matrix coefficients"
+    },
+    "matrix.abs_nonzero_coef.std": {
+      "type": "number",
+      "unit": "coefficient",
+      "population": "absolute nonzero matrix coefficients"
+    },
+    "matrix.abs_nonzero_coef.p10": {
+      "type": "number",
+      "unit": "coefficient",
+      "population": "absolute nonzero matrix coefficients"
+    },
+    "matrix.abs_nonzero_coef.p25": {
+      "type": "number",
+      "unit": "coefficient",
+      "population": "absolute nonzero matrix coefficients"
+    },
+    "matrix.abs_nonzero_coef.p50": {
+      "type": "number",
+      "unit": "coefficient",
+      "population": "absolute nonzero matrix coefficients"
+    },
+    "matrix.abs_nonzero_coef.p75": {
+      "type": "number",
+      "unit": "coefficient",
+      "population": "absolute nonzero matrix coefficients"
+    },
+    "matrix.abs_nonzero_coef.p90": {
+      "type": "number",
+      "unit": "coefficient",
+      "population": "absolute nonzero matrix coefficients"
+    },
+    "matrix.abs_nonzero_coef.p99": {
+      "type": "number",
+      "unit": "coefficient",
+      "population": "absolute nonzero matrix coefficients"
+    },
+    "scale.row_log10_dynamism.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "nonempty rows"
+    },
+    "scale.row_log10_dynamism.min": {
+      "type": "number",
+      "unit": "log10_ratio",
+      "population": "nonempty rows"
+    },
+    "scale.row_log10_dynamism.max": {
+      "type": "number",
+      "unit": "log10_ratio",
+      "population": "nonempty rows"
+    },
+    "scale.row_log10_dynamism.mean": {
+      "type": "number",
+      "unit": "log10_ratio",
+      "population": "nonempty rows"
+    },
+    "scale.row_log10_dynamism.std": {
+      "type": "number",
+      "unit": "log10_ratio",
+      "population": "nonempty rows"
+    },
+    "scale.row_log10_dynamism.p10": {
+      "type": "number",
+      "unit": "log10_ratio",
+      "population": "nonempty rows"
+    },
+    "scale.row_log10_dynamism.p25": {
+      "type": "number",
+      "unit": "log10_ratio",
+      "population": "nonempty rows"
+    },
+    "scale.row_log10_dynamism.p50": {
+      "type": "number",
+      "unit": "log10_ratio",
+      "population": "nonempty rows"
+    },
+    "scale.row_log10_dynamism.p75": {
+      "type": "number",
+      "unit": "log10_ratio",
+      "population": "nonempty rows"
+    },
+    "scale.row_log10_dynamism.p90": {
+      "type": "number",
+      "unit": "log10_ratio",
+      "population": "nonempty rows"
+    },
+    "scale.row_log10_dynamism.p99": {
+      "type": "number",
+      "unit": "log10_ratio",
+      "population": "nonempty rows"
+    },
+    "scale.col_log10_dynamism.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "nonempty columns"
+    },
+    "scale.col_log10_dynamism.min": {
+      "type": "number",
+      "unit": "log10_ratio",
+      "population": "nonempty columns"
+    },
+    "scale.col_log10_dynamism.max": {
+      "type": "number",
+      "unit": "log10_ratio",
+      "population": "nonempty columns"
+    },
+    "scale.col_log10_dynamism.mean": {
+      "type": "number",
+      "unit": "log10_ratio",
+      "population": "nonempty columns"
+    },
+    "scale.col_log10_dynamism.std": {
+      "type": "number",
+      "unit": "log10_ratio",
+      "population": "nonempty columns"
+    },
+    "scale.col_log10_dynamism.p10": {
+      "type": "number",
+      "unit": "log10_ratio",
+      "population": "nonempty columns"
+    },
+    "scale.col_log10_dynamism.p25": {
+      "type": "number",
+      "unit": "log10_ratio",
+      "population": "nonempty columns"
+    },
+    "scale.col_log10_dynamism.p50": {
+      "type": "number",
+      "unit": "log10_ratio",
+      "population": "nonempty columns"
+    },
+    "scale.col_log10_dynamism.p75": {
+      "type": "number",
+      "unit": "log10_ratio",
+      "population": "nonempty columns"
+    },
+    "scale.col_log10_dynamism.p90": {
+      "type": "number",
+      "unit": "log10_ratio",
+      "population": "nonempty columns"
+    },
+    "scale.col_log10_dynamism.p99": {
+      "type": "number",
+      "unit": "log10_ratio",
+      "population": "nonempty columns"
+    },
+    "scale.log10_abs_coef.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "nonzero matrix coefficients"
+    },
+    "scale.log10_abs_coef.min": {
+      "type": "number",
+      "unit": "log10_coefficient",
+      "population": "nonzero matrix coefficients"
+    },
+    "scale.log10_abs_coef.max": {
+      "type": "number",
+      "unit": "log10_coefficient",
+      "population": "nonzero matrix coefficients"
+    },
+    "scale.log10_abs_coef.mean": {
+      "type": "number",
+      "unit": "log10_coefficient",
+      "population": "nonzero matrix coefficients"
+    },
+    "scale.log10_abs_coef.std": {
+      "type": "number",
+      "unit": "log10_coefficient",
+      "population": "nonzero matrix coefficients"
+    },
+    "scale.log10_abs_coef.p10": {
+      "type": "number",
+      "unit": "log10_coefficient",
+      "population": "nonzero matrix coefficients"
+    },
+    "scale.log10_abs_coef.p25": {
+      "type": "number",
+      "unit": "log10_coefficient",
+      "population": "nonzero matrix coefficients"
+    },
+    "scale.log10_abs_coef.p50": {
+      "type": "number",
+      "unit": "log10_coefficient",
+      "population": "nonzero matrix coefficients"
+    },
+    "scale.log10_abs_coef.p75": {
+      "type": "number",
+      "unit": "log10_coefficient",
+      "population": "nonzero matrix coefficients"
+    },
+    "scale.log10_abs_coef.p90": {
+      "type": "number",
+      "unit": "log10_coefficient",
+      "population": "nonzero matrix coefficients"
+    },
+    "scale.log10_abs_coef.p99": {
+      "type": "number",
+      "unit": "log10_coefficient",
+      "population": "nonzero matrix coefficients"
+    },
+    "objective.abs_nonzero_obj.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "absolute nonzero objective coefficients"
+    },
+    "objective.abs_nonzero_obj.min": {
+      "type": "number",
+      "unit": "objective_coefficient",
+      "population": "absolute nonzero objective coefficients"
+    },
+    "objective.abs_nonzero_obj.max": {
+      "type": "number",
+      "unit": "objective_coefficient",
+      "population": "absolute nonzero objective coefficients"
+    },
+    "objective.abs_nonzero_obj.mean": {
+      "type": "number",
+      "unit": "objective_coefficient",
+      "population": "absolute nonzero objective coefficients"
+    },
+    "objective.abs_nonzero_obj.std": {
+      "type": "number",
+      "unit": "objective_coefficient",
+      "population": "absolute nonzero objective coefficients"
+    },
+    "objective.abs_nonzero_obj.p10": {
+      "type": "number",
+      "unit": "objective_coefficient",
+      "population": "absolute nonzero objective coefficients"
+    },
+    "objective.abs_nonzero_obj.p25": {
+      "type": "number",
+      "unit": "objective_coefficient",
+      "population": "absolute nonzero objective coefficients"
+    },
+    "objective.abs_nonzero_obj.p50": {
+      "type": "number",
+      "unit": "objective_coefficient",
+      "population": "absolute nonzero objective coefficients"
+    },
+    "objective.abs_nonzero_obj.p75": {
+      "type": "number",
+      "unit": "objective_coefficient",
+      "population": "absolute nonzero objective coefficients"
+    },
+    "objective.abs_nonzero_obj.p90": {
+      "type": "number",
+      "unit": "objective_coefficient",
+      "population": "absolute nonzero objective coefficients"
+    },
+    "objective.abs_nonzero_obj.p99": {
+      "type": "number",
+      "unit": "objective_coefficient",
+      "population": "absolute nonzero objective coefficients"
+    },
+    "rhs.finite_lower.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "finite row lower bounds"
+    },
+    "rhs.finite_lower.min": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite row lower bounds"
+    },
+    "rhs.finite_lower.max": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite row lower bounds"
+    },
+    "rhs.finite_lower.mean": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite row lower bounds"
+    },
+    "rhs.finite_lower.std": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite row lower bounds"
+    },
+    "rhs.finite_lower.p10": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite row lower bounds"
+    },
+    "rhs.finite_lower.p25": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite row lower bounds"
+    },
+    "rhs.finite_lower.p50": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite row lower bounds"
+    },
+    "rhs.finite_lower.p75": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite row lower bounds"
+    },
+    "rhs.finite_lower.p90": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite row lower bounds"
+    },
+    "rhs.finite_lower.p99": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite row lower bounds"
+    },
+    "rhs.finite_upper.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "finite row upper bounds"
+    },
+    "rhs.finite_upper.min": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite row upper bounds"
+    },
+    "rhs.finite_upper.max": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite row upper bounds"
+    },
+    "rhs.finite_upper.mean": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite row upper bounds"
+    },
+    "rhs.finite_upper.std": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite row upper bounds"
+    },
+    "rhs.finite_upper.p10": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite row upper bounds"
+    },
+    "rhs.finite_upper.p25": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite row upper bounds"
+    },
+    "rhs.finite_upper.p50": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite row upper bounds"
+    },
+    "rhs.finite_upper.p75": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite row upper bounds"
+    },
+    "rhs.finite_upper.p90": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite row upper bounds"
+    },
+    "rhs.finite_upper.p99": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite row upper bounds"
+    },
+    "rhs.finite_width.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "rows with two finite bounds"
+    },
+    "rhs.finite_width.min": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "rows with two finite bounds"
+    },
+    "rhs.finite_width.max": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "rows with two finite bounds"
+    },
+    "rhs.finite_width.mean": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "rows with two finite bounds"
+    },
+    "rhs.finite_width.std": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "rows with two finite bounds"
+    },
+    "rhs.finite_width.p10": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "rows with two finite bounds"
+    },
+    "rhs.finite_width.p25": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "rows with two finite bounds"
+    },
+    "rhs.finite_width.p50": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "rows with two finite bounds"
+    },
+    "rhs.finite_width.p75": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "rows with two finite bounds"
+    },
+    "rhs.finite_width.p90": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "rows with two finite bounds"
+    },
+    "rhs.finite_width.p99": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "rows with two finite bounds"
+    },
+    "rhs.abs_nonzero_bound.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "all finite nonzero row sides; ranged rows contribute both"
+    },
+    "rhs.abs_nonzero_bound.min": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "all finite nonzero row sides; ranged rows contribute both"
+    },
+    "rhs.abs_nonzero_bound.max": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "all finite nonzero row sides; ranged rows contribute both"
+    },
+    "rhs.abs_nonzero_bound.mean": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "all finite nonzero row sides; ranged rows contribute both"
+    },
+    "rhs.abs_nonzero_bound.std": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "all finite nonzero row sides; ranged rows contribute both"
+    },
+    "rhs.abs_nonzero_bound.p10": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "all finite nonzero row sides; ranged rows contribute both"
+    },
+    "rhs.abs_nonzero_bound.p25": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "all finite nonzero row sides; ranged rows contribute both"
+    },
+    "rhs.abs_nonzero_bound.p50": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "all finite nonzero row sides; ranged rows contribute both"
+    },
+    "rhs.abs_nonzero_bound.p75": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "all finite nonzero row sides; ranged rows contribute both"
+    },
+    "rhs.abs_nonzero_bound.p90": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "all finite nonzero row sides; ranged rows contribute both"
+    },
+    "rhs.abs_nonzero_bound.p99": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "all finite nonzero row sides; ranged rows contribute both"
+    },
+    "rhs.abs_nonzero_rhs.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "one RHS for single-sided and equality rows, both for ranged rows"
+    },
+    "rhs.abs_nonzero_rhs.min": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "one RHS for single-sided and equality rows, both for ranged rows"
+    },
+    "rhs.abs_nonzero_rhs.max": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "one RHS for single-sided and equality rows, both for ranged rows"
+    },
+    "rhs.abs_nonzero_rhs.mean": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "one RHS for single-sided and equality rows, both for ranged rows"
+    },
+    "rhs.abs_nonzero_rhs.std": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "one RHS for single-sided and equality rows, both for ranged rows"
+    },
+    "rhs.abs_nonzero_rhs.p10": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "one RHS for single-sided and equality rows, both for ranged rows"
+    },
+    "rhs.abs_nonzero_rhs.p25": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "one RHS for single-sided and equality rows, both for ranged rows"
+    },
+    "rhs.abs_nonzero_rhs.p50": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "one RHS for single-sided and equality rows, both for ranged rows"
+    },
+    "rhs.abs_nonzero_rhs.p75": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "one RHS for single-sided and equality rows, both for ranged rows"
+    },
+    "rhs.abs_nonzero_rhs.p90": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "one RHS for single-sided and equality rows, both for ranged rows"
+    },
+    "rhs.abs_nonzero_rhs.p99": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "one RHS for single-sided and equality rows, both for ranged rows"
+    },
+    "bounds.finite_lower.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "finite column lower bounds"
+    },
+    "bounds.finite_lower.min": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite column lower bounds"
+    },
+    "bounds.finite_lower.max": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite column lower bounds"
+    },
+    "bounds.finite_lower.mean": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite column lower bounds"
+    },
+    "bounds.finite_lower.std": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite column lower bounds"
+    },
+    "bounds.finite_lower.p10": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite column lower bounds"
+    },
+    "bounds.finite_lower.p25": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite column lower bounds"
+    },
+    "bounds.finite_lower.p50": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite column lower bounds"
+    },
+    "bounds.finite_lower.p75": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite column lower bounds"
+    },
+    "bounds.finite_lower.p90": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite column lower bounds"
+    },
+    "bounds.finite_lower.p99": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite column lower bounds"
+    },
+    "bounds.finite_upper.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "finite column upper bounds"
+    },
+    "bounds.finite_upper.min": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite column upper bounds"
+    },
+    "bounds.finite_upper.max": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite column upper bounds"
+    },
+    "bounds.finite_upper.mean": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite column upper bounds"
+    },
+    "bounds.finite_upper.std": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite column upper bounds"
+    },
+    "bounds.finite_upper.p10": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite column upper bounds"
+    },
+    "bounds.finite_upper.p25": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite column upper bounds"
+    },
+    "bounds.finite_upper.p50": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite column upper bounds"
+    },
+    "bounds.finite_upper.p75": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite column upper bounds"
+    },
+    "bounds.finite_upper.p90": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite column upper bounds"
+    },
+    "bounds.finite_upper.p99": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "finite column upper bounds"
+    },
+    "bounds.finite_width.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "columns with two finite bounds"
+    },
+    "bounds.finite_width.min": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "columns with two finite bounds"
+    },
+    "bounds.finite_width.max": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "columns with two finite bounds"
+    },
+    "bounds.finite_width.mean": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "columns with two finite bounds"
+    },
+    "bounds.finite_width.std": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "columns with two finite bounds"
+    },
+    "bounds.finite_width.p10": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "columns with two finite bounds"
+    },
+    "bounds.finite_width.p25": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "columns with two finite bounds"
+    },
+    "bounds.finite_width.p50": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "columns with two finite bounds"
+    },
+    "bounds.finite_width.p75": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "columns with two finite bounds"
+    },
+    "bounds.finite_width.p90": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "columns with two finite bounds"
+    },
+    "bounds.finite_width.p99": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "columns with two finite bounds"
+    },
+    "bounds.abs_nonzero_bound.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "all finite nonzero column bounds"
+    },
+    "bounds.abs_nonzero_bound.min": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "all finite nonzero column bounds"
+    },
+    "bounds.abs_nonzero_bound.max": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "all finite nonzero column bounds"
+    },
+    "bounds.abs_nonzero_bound.mean": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "all finite nonzero column bounds"
+    },
+    "bounds.abs_nonzero_bound.std": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "all finite nonzero column bounds"
+    },
+    "bounds.abs_nonzero_bound.p10": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "all finite nonzero column bounds"
+    },
+    "bounds.abs_nonzero_bound.p25": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "all finite nonzero column bounds"
+    },
+    "bounds.abs_nonzero_bound.p50": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "all finite nonzero column bounds"
+    },
+    "bounds.abs_nonzero_bound.p75": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "all finite nonzero column bounds"
+    },
+    "bounds.abs_nonzero_bound.p90": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "all finite nonzero column bounds"
+    },
+    "bounds.abs_nonzero_bound.p99": {
+      "type": "number",
+      "unit": "bound_value",
+      "population": "all finite nonzero column bounds"
+    },
+    "graph.component_size.count": {
+      "type": "uint",
+      "unit": "count",
+      "population": "components including isolated vertices"
+    },
+    "graph.component_size.min": {
+      "type": "number",
+      "unit": "vertices",
+      "population": "components including isolated vertices"
+    },
+    "graph.component_size.max": {
+      "type": "number",
+      "unit": "vertices",
+      "population": "components including isolated vertices"
+    },
+    "graph.component_size.mean": {
+      "type": "number",
+      "unit": "vertices",
+      "population": "components including isolated vertices"
+    },
+    "graph.component_size.std": {
+      "type": "number",
+      "unit": "vertices",
+      "population": "components including isolated vertices"
+    },
+    "graph.component_size.p10": {
+      "type": "number",
+      "unit": "vertices",
+      "population": "components including isolated vertices"
+    },
+    "graph.component_size.p25": {
+      "type": "number",
+      "unit": "vertices",
+      "population": "components including isolated vertices"
+    },
+    "graph.component_size.p50": {
+      "type": "number",
+      "unit": "vertices",
+      "population": "components including isolated vertices"
+    },
+    "graph.component_size.p75": {
+      "type": "number",
+      "unit": "vertices",
+      "population": "components including isolated vertices"
+    },
+    "graph.component_size.p90": {
+      "type": "number",
+      "unit": "vertices",
+      "population": "components including isolated vertices"
+    },
+    "graph.component_size.p99": {
+      "type": "number",
+      "unit": "vertices",
+      "population": "components including isolated vertices"
+    }
+  },
+  "histograms": {
+    "degree.row_nnz": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048,
+      4096,
+      8192,
+      16384,
+      32768,
+      65536,
+      131072,
+      262144,
+      524288,
+      1048576
+    ],
+    "degree.col_nnz": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048,
+      4096,
+      8192,
+      16384,
+      32768,
+      65536,
+      131072,
+      262144,
+      524288,
+      1048576
+    ],
+    "scale.log10_abs_coef": [
+      -324,
+      -300,
+      -280,
+      -260,
+      -240,
+      -220,
+      -200,
+      -180,
+      -160,
+      -140,
+      -120,
+      -100,
+      -80,
+      -60,
+      -40,
+      -20,
+      0,
+      20,
+      40,
+      60,
+      80,
+      100,
+      120,
+      140,
+      160,
+      180,
+      200,
+      220,
+      240,
+      260,
+      280,
+      300,
+      309
+    ],
+    "graph.component_size": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048,
+      4096,
+      8192,
+      16384,
+      32768,
+      65536,
+      131072,
+      262144,
+      524288,
+      1048576
+    ],
+    "vars.types": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "class.labels": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13
+    ]
+  },
+  "variable_type_order": [
+    "binary",
+    "general_integer",
+    "continuous",
+    "semi_integer",
+    "semi_continuous",
+    "other"
+  ],
+  "constraint_label_order": [
+    "binary_only",
+    "unit_binary",
+    "packing",
+    "covering",
+    "partitioning",
+    "cardinality_upper",
+    "cardinality_lower",
+    "cardinality_equality",
+    "knapsack_upper",
+    "knapsack_lower",
+    "knapsack_equality",
+    "mixed_integer_linear",
+    "continuous_only",
+    "general"
+  ],
+  "primary_precedence": [
+    "partitioning",
+    "packing",
+    "covering",
+    "cardinality_equality",
+    "cardinality_upper",
+    "cardinality_lower",
+    "knapsack_equality",
+    "knapsack_upper",
+    "knapsack_lower",
+    "other"
+  ],
+  "quantiles": {
+    "definition": "linear interpolation at (N-1)*p",
+    "probabilities": {
+      "p10": 0.1,
+      "p25": 0.25,
+      "p50": 0.5,
+      "p75": 0.75,
+      "p90": 0.9,
+      "p99": 0.99
+    },
+    "sample_limit": 65536,
+    "sampling": "evenly spaced canonical positions"
+  },
+  "null_population": "count zero, all other statistics null",
+  "std": "population",
+  "hub": "degree >= max(256, ceil(exact p99)); remove both sides",
+  "binary": "integer type with exact bounds [0,1]; restricted domains separately counted"
+}

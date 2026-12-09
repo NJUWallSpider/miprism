@@ -1,18 +1,18 @@
 # miprism
 
-miprism 在 Linux x86_64 上运行可复现的单机 MILP 测评，支持 HiGHS、Gurobi 和 SCIP。
+miprism 在 Linux x86_64 上运行可复现的单机 MILP 测评，支持 HiGHS 和 SCIP。v0.2.0 默认采集模型结构、求解进度和 cgroup 资源轨迹。
 
 ## 安装与启动
 
-在源码目录中安装，可选 extras 为 `highs`、`gurobi` 和 `scip`。
+在源码目录中安装。安装任一求解器 extra 即可使用 HiGHS 作为模型画像的统一读取器。
 
 ```bash
-uv tool install '.[highs]'
+uv tool install '.[highs,scip]'
 miprism doctor
 miprism run
 ```
 
-`doctor` 用 BenchExec 实测 CPU 绑核、内存和外部时限。需要 Linux cgroups v2，并为执行进程委托 `cpu`、`cpuset` 和 `memory`。Gurobi 的许可证由当前求解器环境提供。 [BenchExec Linux 安装文档](https://github.com/sosy-lab/benchexec/blob/3.38/doc/INSTALL.md#setting-up-cgroups-v2-on-machines-with-systemd)
+`doctor` 用 BenchExec 实测 CPU 绑核、内存和外部时限。需要 Linux cgroups v2，并为执行进程委托 `cpu`、`cpuset` 和 `memory`。 [BenchExec Linux 安装文档](https://github.com/sosy-lab/benchexec/blob/3.38/doc/INSTALL.md#setting-up-cgroups-v2-on-machines-with-systemd)
 
 如果 `doctor` 发现当前账户的 systemd 委托不足，会在终端询问是否有 sudo 权限。输入 `Y` 后按本机 `sudo` 提示认证，程序会配置委托、刷新用户级 systemd 并重跑自检。输入 `N` 或在无终端环境执行时，程序会打印可交给管理员的配置命令并退出。管理员配置后再以普通账户运行 `miprism doctor`。
 
@@ -61,28 +61,44 @@ miprism export "$miprism_run_dir" --format csv --view primary
 miprism export "$miprism_run_dir" --format csv --all-attempts
 ```
 
-实验目录中的 `state.sqlite` 保存完整计划、配置、算例指纹、每次执行会话的环境和所有尝试。默认续跑待运行和中断任务，`--retry-failed` 追加失败任务的重试。导出位于 `exports/`，可按最新尝试、首次尝试或完整历史读取。`status`、`resume`、`export` 和 `pack` 也接受实验 UUID 或唯一短前缀。v0.1 实验作为归档保存在原处，可使用原有导出或对应的旧版 CLI 查阅。
+实验目录中的 `state.sqlite` 保存完整计划、配置、算例指纹、每次执行会话的环境和所有尝试。默认续跑待运行和中断任务，`--retry-failed` 追加失败任务的重试。导出位于 `exports/`，可按最新尝试、首次尝试或完整历史读取。`status`、`resume`、`export` 和 `pack` 也接受实验 UUID 或唯一短前缀。SQLite v1 实验继续使用其 MBP 1.0/1.1 格式查看、导出、打包和发布，包含历史 Gurobi 结果。续跑这些实验使用原版 CLI。更早期的归档可使用原有导出查阅。
 
 默认求解器时限 60 秒。BenchExec 的墙钟时限默认多 30 秒，涵盖模型载入和结果写出，可通过 `--wall-limit` 覆盖。求解器正常返回时限是已完成的测评结果，外部墙钟超时或 cgroup OOM 记为失败。缺失的数据在 JSONL 中为 `null`，在 CSV 中为空。
 
-`--container` 启用 BenchExec namespaces，需要主机提供相应的命名空间和 overlay 支持。可以先用 `miprism doctor --container` 验证。网络许可证通常应使用默认的非容器执行模式。
+`--container` 启用 BenchExec namespaces，需要主机提供相应的命名空间和 overlay 支持。可以先用 `miprism doctor --container` 验证。容器内的异常退出无法保证回收全部观测记录，因此使用容器时须显式指定 `--observe off`。
+
+## 模型画像与求解轨迹
+
+```bash
+miprism solvers --threads 1,4,8 --json
+miprism features --suite miplib2017-v2 --suite-path /data/MIPLIB-Benchmark
+miprism profile "$miprism_run_dir" --instance glass-sc
+miprism trace "$miprism_run_dir" --run RUN_ID --format jsonl --stream progress
+miprism trace "$miprism_run_dir" --run RUN_ID --raw-log
+```
+
+`features` 独立提取模型结构。默认每个模型使用 1 核、2 GiB、120 秒，支持 `--feature-time-limit` 和 `--feature-memory-limit`。成功画像按解压模型哈希、读取器构建和配置缓存于 `$MIPRISM_HOME/features`，内置位置为 `~/.miprism/features`。提取失败记录原因，求解继续按计划执行。实验保留自己的特征产物。
+
+`profile` 在终端打开 Textual 回放。选择实例与 Attempt 后，用左右方向键、Home、End 或鼠标移动时间游标。上下界、gap、阶段、节点和内存按实际观测显示。非终端可用 `--json` 获取摘要，再用 `trace` 按流读取原始观测点。求解器原生时间和 BenchExec 墙钟时间分别保留。
+
+配置文件使用 schema 2。默认 `[observability]` profile 为 `standard-v1`，常规进度和 cgroup 采样间隔为一秒。用 `--observe off` 或在配置里把 profile 设为 `"off"` 做 L0 对照。观测策略在实验创建时冻结。HiGHS 的 LP 迭代数来自确认过的日志列。SCIP 串行从原生事件取动态指标，并行从同步显示读取全局界，原生计数标注作用域。预检对选定构建与线程数进行实际探测。
+
+本地 `observations/<run_id>/` 保存不可变摘要、压缩观测块和限额内的原生日志。求解正常返回、中断、资源超限和观测覆盖率各自记录。求解和资源采样的缺失值有相应原因。
 
 ## 离线分享 MBP
 
 ```bash
 miprism pack --latest
-miprism pack "$miprism_run_dir" --profile private --output ~/experiment.miprism.zip
-miprism inspect ~/experiment.miprism.zip
-miprism validate ~/experiment.miprism.zip --json
+miprism pack "$miprism_run_dir" --profile private --archive --output ~/experiment.miprism-package.zip
+miprism inspect ~/experiment.miprism-package.zip
+miprism validate ~/experiment.miprism-package.zip --json
 ```
 
-打包包含完整计划、已终结的所有尝试及其会话环境。默认写入实验的 `bundles/`，相同内容的快照使用相同的 Bundle ID。正在运行的实验可以先用 `Ctrl+C` 停止并保存，再打包。无终端时请指定实验或传 `--latest`。
+新实验的 MBP 1.2 包默认写入 `bundles/` 下的 `.miprism-package/`。包包含完整计划、已终结的全部 Attempt、引用环境、特征和观测摘要，以及内容寻址的分块。可以用 `--archive` 生成便携 ZIP。相同快照的目录与 ZIP 使用同一个 Bundle ID。运行中的实验可先按 Ctrl+C 保存进度再打包。脚本用实验 ID 或 `--latest` 选取实验。
 
-`public` 是默认配置，支持标准套件和命名的自定义算例组上的 HiGHS、SCIP 结果。可在首次公开打包时用 `--public-label` 写入实验公开名称。旧的未命名自定义实验及 Gurobi 结果可用 `private` 打包。自定义算例在包内以内容哈希生成的名称标识。两种包都排除模型原文件、路径、日志和凭证。
+`public` 为默认模式。已登记实例凭清单中的名称、大小和哈希确认资格。自定义模型的特征和轨迹默认标记为 `withheld`，可在首次 public 打包时分别指定 `--public-features` 和 `--public-telemetry`。标准套件也可用 `--withhold-features` 或 `--withhold-telemetry` 隐去该类数据。公开标签、披露选择和政策版本随首次有效快照冻结。L0 最终界仍属于结果。模型文件、日志、路径和凭证保留在本地。
 
-标准套件继续使用 [MBP 1.0](src/miprism/protocol/schemas/1.0/mbp.schema.json)，命名自定义算例组使用 [MBP 1.1](src/miprism/protocol/schemas/1.1/mbp.schema.json)。JSON Schema 与[合成测试包](src/miprism/protocol/conformance/synthetic-private.miprism.zip)随 wheel 分发。
-
-网站接入可直接复用 `miprism.protocol.bundle.validate_bundle`。Bundle ID 是 `manifest.json` 规范字节的 SHA-256，ZIP 压缩方式和条目顺序可变。发布契约以 `POST /api/v1/bundles` 接收公开 ZIP，以 `Idempotency-Key` 传递 Bundle ID，再通过 `GET /api/v1/bundles/{bundle_id}` 查询回执。合成包用于验证交换格式，发布接口使用按账号隔离的本地模拟服务测试。
+版本化 Schema、特征和指标注册表以及合成一致性样例随 wheel 分发。校验是对格式、引用、摘要与披露政策的检查，数学结果的证据来源仍是求解器报告。 [MBP 1.2 对接契约](docs/mbp-1.2.md)
 
 ## 发布到 Community Benchmarks
 
@@ -103,10 +119,10 @@ miprism publication status --latest
 miprism logout
 ```
 
-CLI 默认连接 ORWeb。使用其他部署时，可通过 `miprism login --server URL` 保存服务器地址，
+CLI 默认连接 Community Benchmarks。使用其他部署时，可通过 `miprism login --server URL` 保存服务器地址，
 或用 `--server` 和 `MIPRISM_SERVER` 为当前调用指定地址。
 
-`publish` 支持实验 ID、实验目录和已有的 public MBP ZIP。发布前会展示固定快照与条款，
+`publish` 支持实验 ID、实验目录和已有的 public MBP 包。MBP 1.2 客户端先查询网站能力及容量。网站未声明支持 1.2 时，命令给出已保存的本地包路径。旧版 ZIP 使用既有发布接口。发布前会展示固定快照与条款，
 脚本可用 `--accept-policy community-policy-v1` 明确授权。回执按服务器、账号和 Bundle ID 保存。
 网站审核通过后，回执会包含公开实验链接。已提交的原包也可通过
 `miprism publication status /path/to/bundle.miprism.zip` 查询。
@@ -115,9 +131,18 @@ CLI 默认连接 ORWeb。使用其他部署时，可通过 `miprism login --serv
 
 ```bash
 uv sync --all-extras
-uv run ruff check src tests
+uv run ruff check src tests scripts
 uv run pytest
 uv build
 ```
 
 在具备独立 cgroups v2 委托的 Linux x86_64 环境中运行 `MIPRISM_TEST_LINUX=1 uv run pytest`，额外检查实际墙钟时限、内存限制和子进程回收。测试用例的数据下载使用小型 ZIP 夹具。
+
+
+可以在有委托 cgroup v2 的 Linux 机器上复现配对开销实验。默认在 6 个求解器与线程组合上运行 20 个模型、3 个 seed，每个组合用独立固定的物理 CPU 集合。全部模式需要 26 个可用物理核，可用 `--modes highs:1 scip:1` 限定组合，或用 `--instances PATH` 选择特定算例。报告按组合区分可比较耗时、终止状态变化、节点数变化和观测丢点。 [V100 实测报告](docs/observability-v0.2.0-benchmark.md)
+
+```bash
+uv run python scripts/measure_observability.py \
+  --suite-path /data/MIPLIB-Benchmark --output "$HOME/.miprism/overhead-v020" \
+  --seconds 15
+```

@@ -21,7 +21,9 @@ from miprism.config import (
     BenchmarkConfig,
     ExecutionConfig,
     ExperimentConfig,
+    FeatureBudget,
     InstanceConfig,
+    ObservabilityConfig,
     SolverConfig,
     SuiteName,
     format_bytes,
@@ -34,10 +36,15 @@ from miprism.config import (
 from miprism.delegation import SYSTEMCTL, systemd_setup_command, user_manager_needs_refresh
 from miprism.engine import Engine
 from miprism.experiments import experiment_path, experiments, explicit_path, pack_experiment
+from miprism.features.cache import inspect_reader, prepare_features
 from miprism.hardware import Hardware, get_hardware
 from miprism.planner import Plan, available_solvers, create_plan
-from miprism.protocol.bundle import BundleError, validate_bundle
+from miprism.profiles import committed_run, model_profile
+from miprism.protocol.bundle import BundleError
+from miprism.protocol.canonical import canonical
+from miprism.protocol.chunks import regular_file
 from miprism.protocol.models import Profile
+from miprism.protocol.package import Package, validate_exchange
 from miprism.scheduler import Progress, RunOutcome, run_new
 from miprism.scheduler import resume as resume_experiment
 from miprism.storage import View, export_results, open_state, solver_counts
@@ -50,6 +57,7 @@ from miprism.suites import (
     registered_path,
     resolve,
 )
+from miprism.telemetry.finalize import events_for
 
 app = typer.Typer(
     help="Reproducible MILP benchmarking on Linux.",
@@ -77,7 +85,7 @@ def errors() -> Iterator[None]:
     except (KeyboardInterrupt, Cancelled):
         typer.echo("Cancelled.", err=True)
         raise typer.Exit(130) from None
-    except (MiprismError, ValidationError, OSError, sqlite3.Error) as exc:
+    except (MiprismError, BundleError, ValidationError, OSError, sqlite3.Error) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(2) from None
 
@@ -109,9 +117,14 @@ def use_tui(no_tui: bool) -> bool:
 
 def progress_text(progress: Progress) -> str:
     counts = progress.counts
+    telescope = ""
+    if progress.features is not None:
+        telescope = " · features " + "/".join(str(progress.features.get(key, 0)) for key in ("hit", "miss", "failed")) + " hit/miss/failed"
+    if progress.coverage:
+        telescope += " · observations " + ", ".join(f"{key}={value}" for key, value in sorted(progress.coverage.items()))
     return (
         f"{progress.done}/{progress.total} · {counts['running']} running · "
-        f"{counts['failed']} failed · {counts['interrupted']} interrupted"
+        f"{counts['failed']} failed · {counts['interrupted']} interrupted{telescope}"
     )
 
 
@@ -138,11 +151,11 @@ def finish(outcome: RunOutcome) -> None:
         raise typer.Exit(outcome.code)
 
 
-def doctor_measurement(hardware: Hardware, *, container: bool) -> dict:
+def doctor_measurement(hardware: Hardware, *, container: bool, interactive: bool = True) -> dict:
     engine = Engine()
     verify = "miprism doctor" + (" --container" if container else "")
     try:
-        return engine.verify(hardware, container=container, check_wall=True)
+        return engine.verify(hardware, container=container, check_wall=True, observe=not container)
     except MiprismError as exc:
         if engine.root is not None:
             raise
@@ -152,7 +165,7 @@ def doctor_measurement(hardware: Hardware, *, container: bool) -> dict:
                 "Give this command to your administrator to configure delegation for your account.\n\n"
                 f"{shlex.join(command)}\n\nThen run as your regular account: {verify}"
             )
-            if shutil.which("sudo") is None or not (sys.stdin.isatty() and sys.stderr.isatty()):
+            if not interactive or shutil.which("sudo") is None or not (sys.stdin.isatty() and sys.stderr.isatty()):
                 raise MiprismError(f"{exc}\n\n{admin}") from exc
             typer.echo(str(exc), err=True)
             if not typer.confirm(
@@ -162,7 +175,7 @@ def doctor_measurement(hardware: Hardware, *, container: bool) -> dict:
             typer.echo("Applying this account's systemd delegation via sudo.", err=True)
             if subprocess.run(command, check=False).returncode:
                 raise MiprismError(f"sudo did not complete the setup.\n{admin}") from exc
-        elif not user_manager_needs_refresh():
+        elif not interactive or not user_manager_needs_refresh():
             raise
 
     typer.echo("Refreshing this account's systemd user manager.", err=True)
@@ -175,7 +188,7 @@ def doctor_measurement(hardware: Hardware, *, container: bool) -> dict:
             f"Could not refresh the user manager. Run from your login shell: {verify}"
         )
     try:
-        return Engine().verify(get_hardware(), container=container, check_wall=True)
+        return Engine().verify(get_hardware(), container=container, check_wall=True, observe=not container)
     except MiprismError as exc:
         raise MiprismError(
             f"BenchExec verification after refreshing the user manager failed.\n{exc}\n"
@@ -186,18 +199,34 @@ def doctor_measurement(hardware: Hardware, *, container: bool) -> dict:
 @app.command()
 def doctor(
     container: Annotated[bool, typer.Option("--container")] = False,
+    as_json: Annotated[bool, typer.Option("--json")] = False,
 ) -> None:
-    """Check Linux hardware, solver availability and real BenchExec enforcement."""
+    """Check Linux hardware, mode capabilities and real BenchExec enforcement."""
     with errors():
         hardware = get_hardware()
+        infos = available_solvers()
+        hardware_summary = dict(cpu=hardware.model, physical_cpus=len(hardware.physical),
+                                memory_available_bytes=hardware.memory_budget)
+        if as_json:
+            try:
+                measurement = doctor_measurement(hardware, container=container, interactive=False)
+            except MiprismError as exc:
+                typer.echo(json_text({
+                    "hardware": hardware_summary, "solvers": [row.model_dump(mode="json") for row in infos],
+                    "benchexec": {"passed": False, "detail": str(exc)},
+                }), nl=False)
+                raise typer.Exit(2) from None
+            typer.echo(json_text({
+                "hardware": hardware_summary, "solvers": [row.model_dump(mode="json") for row in infos],
+                "benchexec": {"passed": True, "resource_trace": not container, "measurement": measurement},
+            }), nl=False)
+            return
         typer.echo(
             f"{hardware.model} · {len(hardware.physical)} physical CPUs · "
             f"{format_bytes(hardware.memory_budget)} available memory"
         )
-        for info in available_solvers():
-            typer.echo(
-                f"{info.name:8} {info.version or 'unavailable'} {info.detail or ''}".rstrip()
-            )
+        for info in infos:
+            show_solver(info)
         measurement = doctor_measurement(hardware, container=container)
         typer.echo(
             f"BenchExec self-test passed (CPU affinity, wall limit and memory). "
@@ -205,15 +234,31 @@ def doctor(
         )
 
 
+def show_solver(info):
+    version = f" {info.version}" if info.version else ""
+    detail = f" · {info.detail}" if info.detail else ""
+    typer.echo(f"{info.name:8} {'available' if info.available else 'unavailable'}{version}{detail}")
+    for row in info.capabilities:
+        typer.echo(f"  {row.mode} ({row.threads} threads) · {row.binding} {row.binding_version} · "
+                   f"{row.progress_global_bounds} · {row.probe_status}")
+
+
 @app.command()
-def solvers() -> None:
-    """List installed solvers and usable licenses."""
-    for info in available_solvers():
-        version = f" {info.version}" if info.version else ""
-        capability = " · concurrent" if info.name == "scip" and info.concurrent else ""
-        detail = f" · {info.detail}" if info.detail else ""
-        status = "available" if info.available else "unavailable"
-        typer.echo(f"{info.name:8} {status}{version}{capability}{detail}")
+def solvers(
+    as_json: Annotated[bool, typer.Option("--json")] = False,
+    threads: Annotated[str, typer.Option(help="Comma-separated execution modes to probe")] = "1",
+) -> None:
+    """List HiGHS and SCIP and probe their installed observation modes."""
+    with errors():
+        modes = tuple(int(value) for value in values_from_csv(threads) if value.isdecimal() and int(value) > 0)
+        if len(modes) != len(threads.split(",")) or max(modes, default=0) > 1024:
+            raise MiprismError("Provide comma-separated thread counts from 1 to 1024.")
+        infos = available_solvers(modes)
+        if as_json:
+            typer.echo(json_text([row.model_dump(mode="json") for row in infos]), nl=False)
+        else:
+            for info in infos:
+                show_solver(info)
 
 
 @app.command("suites")
@@ -311,8 +356,72 @@ def preview_experiment(experiment: Annotated[Path, typer.Argument(help="Experime
             "solver_time_limit_s": plan.config.benchmark.time_limit,
             "wall_limit_s": plan.config.benchmark.wall_seconds,
             "solvers": {name: solver.version for name, solver in plan.solvers.items()},
+            "observation_plan": plan.observation.model_dump(mode="json"),
+            "estimated_telemetry_bytes": plan.estimated_telemetry_bytes,
         }
         typer.echo(json_text(result), nl=False)
+
+
+def observation_options(base, profile, time_limit, memory_limit):
+    value = base.model_dump()
+    if profile is not None:
+        value["profile"] = "standard-v1" if profile == "standard" else profile
+    overrides = {"time_limit_s": time_limit, "memory_limit": memory_limit}
+    value["feature_budget"].update({key: item for key, item in overrides.items() if item is not None})
+    return ObservabilityConfig.model_validate(value)
+
+
+@app.command()
+def features(
+    suite: Annotated[str | None, typer.Option(help="Built-in suite ID")] = None,
+    suite_path: Annotated[Path | None, typer.Option(help="Local suite directory or official ZIP")] = None,
+    instances: Annotated[Path | None, typer.Option(help="Custom MPS file or directory")] = None,
+    feature_time_limit: Annotated[int, typer.Option(help="Independent extraction time limit in seconds")] = 120,
+    feature_memory_limit: Annotated[str, typer.Option(help="Independent extractor memory")] = "2GiB",
+    as_json: Annotated[bool, typer.Option("--json")] = False,
+    no_tui: Annotated[bool, typer.Option("--no-tui")] = False,
+) -> None:
+    """Verify local inputs and extract reusable model features."""
+    with errors():
+        if (suite is None) == (instances is None) or (suite_path is not None and suite is None):
+            raise MiprismError("Select --suite SUITE [--suite-path PATH] or --instances PATH.")
+        source = suite_path or instances
+        config = InstanceConfig(suite=suite, path=str(source) if source else None)
+        budget = FeatureBudget(time_limit_s=feature_time_limit, memory_limit=feature_memory_limit)
+        verified = None
+        if suite not in (None, "smoke") and not source and use_tui(no_tui or as_json):
+            manifest = manifest_for(suite)
+            if registered_path(manifest) is None:
+                from miprism.ui import FetchApp
+
+                verified = FetchApp(manifest).run()
+                if verified is None:
+                    raise Cancelled("Selection cancelled")
+        rows = []
+        with stop_signals() as stop:
+            if verified is None:
+                verified = resolve(config, cancelled=stop.is_set)
+            register(verified)
+            hardware = get_hardware()
+            reader = inspect_reader()
+            engine = Engine()
+            engine.verify(hardware)
+            counts = prepare_features(
+                verified.instances, reader, budget, hardware, engine, stop,
+                record=lambda artifact, hit, _: rows.append({
+                    "instance_id": artifact.instance_id, "feature_id": artifact.feature_id,
+                    "status": artifact.status, "reason": artifact.reason, "cache_hit": hit,
+                    "measurement": artifact.measurement.model_dump(mode="json"),
+                }),
+            )
+        if as_json:
+            typer.echo(json_text({"counts": dict(counts), "features": rows}), nl=False)
+        else:
+            for row in rows:
+                typer.echo(f"{row['instance_id']} · {row['status']} · {row['reason'] or row['feature_id']}")
+            typer.echo(f"Features · {counts['hit']} cache hits · {counts['miss']} extracted · {counts['failed']} unavailable")
+        if counts["failed"]:
+            raise typer.Exit(1)
 
 
 @app.command()
@@ -340,6 +449,9 @@ def run(
     ] = None,
     container: Annotated[bool | None, typer.Option("--container/--no-container")] = None,
     name: Annotated[str | None, typer.Option(help="Experiment name")] = None,
+    observe: Annotated[str | None, typer.Option(help="standard or off")] = None,
+    feature_time_limit: Annotated[int | None, typer.Option(help="Independent feature time limit in seconds")] = None,
+    feature_memory_limit: Annotated[str | None, typer.Option(help="Independent feature memory limit")] = None,
     runs_dir: Annotated[
         Path | None, typer.Option(help="Result directory for this run only")
     ] = None,
@@ -367,9 +479,10 @@ def run(
         container,
         name,
     )
+    observation_flags = (observe, feature_time_limit, feature_memory_limit)
     with errors():
         if set_default_runs_dir is not None:
-            if any(value is not None for value in (experiment, runs_dir, *settings)):
+            if any(value is not None for value in (experiment, runs_dir, *settings, *observation_flags)):
                 raise MiprismError("Use --set-default-runs-dir without experiment arguments.")
             destination = save_default_runs_dir(set_default_runs_dir)
             typer.echo(f"Default runs directory saved: {destination}")
@@ -382,7 +495,7 @@ def run(
                 raise MiprismError("Choose an experiment TOML or pass configuration flags.")
             config = read_config(experiment)
         elif suite is None and instances is None:
-            if tui and all(value is None for value in settings):
+            if tui and all(value is None for value in (*settings, *observation_flags)):
                 from miprism.ui import ConfigureApp
 
                 outcome = ConfigureApp(hardware, runs_dir).run_workflow()
@@ -428,6 +541,7 @@ def run(
                 ),
                 solvers=tuple(SolverConfig(name=key, parameters=parameters) for key in names),
             ).with_absolute_paths(Path.cwd())
+        config = config.model_copy(update={"observability": observation_options(config.observability, *observation_flags)})
         with stop_signals() as preparation_stop:
             planned, resolved = create_plan(config, hardware, cancelled=preparation_stop.is_set)
             if preparation_stop.is_set():
@@ -553,8 +667,11 @@ def pack(
     experiment: Annotated[str | None, typer.Argument(help="Experiment ID, short prefix or directory")] = None,
     latest: Annotated[bool, typer.Option("--latest", help="Select the most recently created experiment")] = False,
     profile: Annotated[str, typer.Option(help="public or private")] = "public",
-    output: Annotated[Path | None, typer.Option(help="Output ZIP path")] = None,
+    output: Annotated[Path | None, typer.Option(help="Output package directory or archive path")] = None,
     public_label: Annotated[str | None, typer.Option(help="Explicit label to include in the public plan")] = None,
+    archive: Annotated[bool, typer.Option("--archive", help="Write a portable MBP 1.2 ZIP wrapper")] = False,
+    public_features: Annotated[bool | None, typer.Option("--public-features/--withhold-features")] = None,
+    public_telemetry: Annotated[bool | None, typer.Option("--public-telemetry/--withhold-telemetry")] = None,
     no_tui: Annotated[bool, typer.Option("--no-tui")] = False,
     runs_dir: Annotated[Path | None, typer.Option(help="Search a different run repository")] = None,
 ) -> None:
@@ -583,6 +700,7 @@ def pack(
         try:
             target, identity = pack_experiment(
                 folder, profile=cast(Profile, profile), output=output, public_label=public_label,
+                archive=archive, public_features=public_features, public_telemetry=public_telemetry,
             )
         except BundleError as exc:
             raise MiprismError(str(exc)) from None
@@ -591,7 +709,7 @@ def pack(
 
 def load_bundle(file: Path, as_json: bool):
     try:
-        return validate_bundle(file.expanduser())
+        return validate_exchange(file.expanduser())
     except BundleError as exc:
         if as_json:
             typer.echo(json_text({"valid": False, "errors": [exc.detail]}), nl=False)
@@ -602,7 +720,7 @@ def load_bundle(file: Path, as_json: bool):
 
 @app.command()
 def inspect(
-    file: Annotated[Path, typer.Argument(help="MBP bundle ZIP")],
+    file: Annotated[Path, typer.Argument(help="MBP package directory or bundle ZIP")],
     as_json: Annotated[bool, typer.Option("--json", help="Print machine-readable JSON")] = False,
 ) -> None:
     """Inspect a validated bundle and its coverage offline."""
@@ -622,10 +740,16 @@ def inspect(
         counts = ", ".join(f"{outcome} {count}" for outcome, count in sorted(summary[key].items()))
         typer.echo(f"{label} · {counts or 'none'}")
 
+    if isinstance(bundle, Package):
+        typer.echo(f"Features · {summary['feature_coverage']}")
+        typer.echo(f"Observations · {summary['observation_coverage']} · {summary['observation_reasons']}")
+        typer.echo(f"Index {format_bytes(bundle.index_bytes)} · {bundle.blobs} blobs · {format_bytes(bundle.blob_bytes)}")
+        typer.echo(f"Disclosed features {bundle.manifest.disclosure.features} · telemetry {bundle.manifest.disclosure.telemetry}")
+
 
 @app.command()
 def validate(
-    file: Annotated[Path, typer.Argument(help="MBP bundle ZIP")],
+    file: Annotated[Path, typer.Argument(help="MBP package directory or bundle ZIP")],
     as_json: Annotated[bool, typer.Option("--json", help="Print machine-readable results and errors")] = False,
 ) -> None:
     """Validate MBP encoding, policy and references offline."""
@@ -634,3 +758,74 @@ def validate(
         typer.echo(json_text({"valid": True, "bundle_id": bundle.bundle_id, "profile": bundle.manifest.profile}), nl=False)
     else:
         typer.echo(f"Valid MBP {bundle.manifest.protocol_version} {bundle.manifest.profile} bundle · {bundle.bundle_id}")
+
+
+@app.command()
+def profile(
+    experiment: Annotated[str, typer.Argument(help="Experiment ID, prefix or path")],
+    instance: Annotated[str | None, typer.Option(help="Instance name or hash")] = None,
+    run: Annotated[str | None, typer.Option(help="Attempt ID or unique prefix")] = None,
+    runs_dir: Annotated[Path | None, typer.Option()] = None,
+    as_json: Annotated[bool, typer.Option("--json")] = False,
+    no_tui: Annotated[bool, typer.Option("--no-tui")] = False,
+) -> None:
+    """Review model features and replay a committed optimization trace."""
+    with errors():
+        path = locate_experiment(experiment, runs_dir)
+        summary = model_profile(path, instance, run)
+        if as_json:
+            typer.echo(json_text(summary), nl=False)
+        elif use_tui(no_tui):
+            from miprism.profile_ui import ProfileApp
+
+            ProfileApp(path, summary).run()
+        else:
+            for row in summary["instances"]:
+                name = ", ".join(row["names"]) or row["instance"]["name"]
+                feature = row["feature"]
+                status = feature["status"] if feature else "not_collected"
+                model_size = ""
+                if feature and feature["features"]:
+                    values = feature["features"]
+                    model_size = " · " + " / ".join(str(values.get(key, "—")) for key in (
+                        "size.rows", "size.cols", "size.nnz",
+                    )) + " rows/cols/nnz"
+                typer.echo(f"{name} · features {status}{model_size} · {len(row['attempts'])} attempts")
+                for attempt in row["attempts"]:
+                    obs = attempt["observation"]
+                    typer.echo(f"  {obs['run_id']} · {attempt['solver']} · {obs['coverage']} "
+                               f"{obs['coverage_reason'] or ''}".rstrip())
+
+
+@app.command()
+def trace(
+    experiment: Annotated[str, typer.Argument(help="Experiment ID, prefix or path")],
+    run: Annotated[str, typer.Option(help="Attempt ID or unique prefix")],
+    format: Annotated[str, typer.Option(help="jsonl")] = "jsonl",
+    stream: Annotated[str | None, typer.Option(help="phases, progress, or resources")] = None,
+    raw_log: Annotated[bool, typer.Option("--raw-log")] = False,
+    runs_dir: Annotated[Path | None, typer.Option()] = None,
+) -> None:
+    """Export validated observations or display the retained local solver log."""
+    with errors():
+        if format != "jsonl" or stream not in {None, "phases", "progress", "resources"}:
+            raise MiprismError("Use --format jsonl and optionally --stream phases, progress or resources.")
+        if raw_log and stream is not None:
+            raise MiprismError("--raw-log selects the solver log; omit --stream.")
+        path = locate_experiment(experiment, runs_dir)
+        with open_state(path, writable=False) as state:
+            state.connection.execute("BEGIN")
+            selected = committed_run(state, run)
+            observation = state.observation(selected.run_id)
+            folder = path / "observations" / selected.run_id
+            if raw_log:
+                if not any(row.kind == "raw_log" for row in state.artifact_refs(selected.run_id)):
+                    raise MiprismError(f"No retained raw log for {selected.run_id} ({observation.coverage})")
+                with regular_file(folder / "solver.raw.log") as handle:
+                    while data := handle.read(65536):
+                        typer.echo(data, nl=False)
+                return
+            if not observation.streams or observation.coverage != "complete":
+                typer.echo(f"Observation coverage {observation.coverage} · {observation.coverage_reason or 'unknown'}", err=True)
+            for event in events_for(folder, observation, stream):
+                typer.echo(canonical(event).decode())

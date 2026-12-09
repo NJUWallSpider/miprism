@@ -14,7 +14,7 @@ from miprism.engine import SELF_TEST_MEMORY, Engine, clean_cgroup
 from miprism.executor import RunSpec
 from miprism.experiments import folders, pack_experiment
 from miprism.hardware import get_hardware, read
-from miprism.protocol.bundle import validate_bundle
+from miprism.protocol.package import validate_exchange
 from miprism.storage import open_state
 from miprism.worker import SelfTest
 
@@ -32,7 +32,8 @@ def engine():
     return Engine()
 
 
-def test_real_limits_and_child_cleanup(engine, tmp_path):
+@pytest.mark.parametrize("observe", [False, True])
+def test_real_limits_and_child_cleanup(engine, tmp_path, observe):
     hardware = get_hardware()
     measured = engine.verify(hardware, check_wall=True)
     assert measured["peak_memory_bytes"] > 0
@@ -44,8 +45,20 @@ def test_real_limits_and_child_cleanup(engine, tmp_path):
         wall_limit=3,
         container=False,
         operation="self-test",
+        observe=observe,
+        run_id=str(uuid.uuid4()) if observe else None,
     )
-    assert engine.diagnostic(tmp_path, spec, "memory").termination_reason == "memory"
+    oom = engine.launch(
+        tmp_path, spec.model_copy(update={"wall_limit": 10}), SelfTest(probe="memory")
+    )
+    try:
+        assert oom.result().termination_reason == "memory"
+        if observe:
+            resources = json.loads((oom.path / "resource.journal.json").read_bytes())
+            assert not resources["failed"]
+            assert resources["streams"]["resources"]["written_count"] > 0
+    finally:
+        oom.close()
     runner = engine.launch(tmp_path, spec, SelfTest(probe="child"))
     try:
         result = runner.result()
@@ -88,7 +101,9 @@ def controller(engine, *args):
         clean_cgroup(scope)
 
 
-def test_sigkill_keeps_committed_results_and_can_resume(engine, tmp_path):
+@pytest.mark.parametrize("profile", ["off", "standard"])
+def test_sigkill_keeps_committed_results_and_can_resume(engine, tmp_path, monkeypatch, profile):
+    monkeypatch.setenv("MIPRISM_HOME", str(tmp_path / "isolated-state"))
     if engine.root is None or importlib.util.find_spec("highspy") is None:
         pytest.skip("requires a delegated scope and HiGHS")
     count = 25
@@ -101,13 +116,15 @@ def test_sigkill_keeps_committed_results_and_can_resume(engine, tmp_path):
         "highs",
         "--jobs",
         "2",
+        "--observe",
+        profile,
         "--seed",
         "0,1,2,3,4",
         "--runs-dir",
         str(tmp_path),
         "--no-tui",
     ) as (process, scope):
-        for _ in range(200):
+        for _ in range(600):
             directories = folders(Path(tmp_path))
             if directories:
                 path = directories[0]
@@ -140,7 +157,12 @@ def test_sigkill_keeps_committed_results_and_can_resume(engine, tmp_path):
         assert committed <= {row.run_id for row in attempts}
         assert any(row.execution.error_code == "controller_exit" for row in attempts)
     archive, identity = pack_experiment(path)
-    bundle = validate_bundle(archive)
+    bundle = validate_exchange(archive)
     assert bundle.bundle_id == identity
     assert len(bundle.snapshot.environments) == 2
     assert len(bundle.snapshot.runs) > count
+    assert len(bundle.observations) == len(bundle.snapshot.runs)
+    if profile == "standard":
+        assert len(bundle.features) == 5
+        assert bundle.blobs
+        assert any(row.coverage_reason == "execution_aborted" for row in bundle.observations)

@@ -30,6 +30,7 @@ from miprism.config import (
     ExecutionConfig,
     ExperimentConfig,
     InstanceConfig,
+    ObservabilityConfig,
     SolverConfig,
     experiment_command,
     format_bytes,
@@ -283,6 +284,7 @@ class PlanScreen(Screen[bool]):
                 f"求解时限 {benchmark.time_limit}s · 外部墙钟时限 {benchmark.wall_seconds}s\n"
                 f"并发上限 {plan.config.execution.jobs} · 最大线程配置可同时运行 "
                 f"{plan.concurrency(self.hardware)} 个任务\n"
+                f"观测 {plan.observation.profile} · 结构化轨迹约 {format_bytes(plan.estimated_telemetry_bytes)}\n"
                 f"结果保存目录  {self.runs_dir}",
                 markup=False,
             )
@@ -355,6 +357,9 @@ class ConfigureScreen(Screen):
                     with Vertical():
                         yield Label(label)
                         yield Input(value, id=name)
+            yield Label("观测", classes="section")
+            yield Select([("标准采集", "standard-v1"), ("仅 L0 结果", "off")],
+                         value="standard-v1", allow_blank=False, id="observability")
             yield Static("正在检测求解器…", markup=False, classes="message", id="config-message")
             with Horizontal(classes="actions"):
                 yield Button("预览运行", id="continue", variant="primary", disabled=True)
@@ -378,7 +383,7 @@ class ConfigureScreen(Screen):
             self.query_one("#continue", Button).disabled = False
             selector.focus()
         else:
-            self.message("没有可用的求解器。运行 miprism solvers 查看安装和许可证状态。")
+            self.message("没有可用的求解器。运行 miprism solvers 查看安装和执行模式。")
 
     def message(self, text: str) -> None:
         self.query_one("#config-message", Static).update(text)
@@ -416,6 +421,7 @@ class ConfigureScreen(Screen):
                     relative_gap=self.value("gap"),
                 ),
                 execution=ExecutionConfig(jobs=self.value("jobs")),
+                observability=ObservabilityConfig(profile=self.query_one("#observability", Select).value),
             ).with_absolute_paths(Path.cwd())
             check_budget(config, self.hardware)
             self.preparing = True
@@ -510,6 +516,8 @@ class RuntimeScreen(Screen):
             yield Static("", id="run-path", classes="lead", markup=False)
             yield ProgressBar(total=1, show_eta=False, id="progress")
             yield Static("", id="totals", markup=False)
+            yield Static("", id="observation-status", markup=False)
+            yield Static("", id="raw-log-location", classes="lead", markup=False)
             yield Label("活跃任务", classes="section")
             yield DataTable(id="active", cursor_type="row")
             yield Label("最近结果", classes="section")
@@ -518,7 +526,7 @@ class RuntimeScreen(Screen):
         yield Footer()
 
     def on_mount(self) -> None:
-        self.query_one("#active", DataTable).add_columns("算例", "求解器", "CPU", "已用时间")
+        self.query_one("#active", DataTable).add_columns("算例", "求解器", "CPU", "已用时间", "最近观测")
         self.query_one("#recent", DataTable).add_columns("算例", "求解器", "状态", "墙钟时间")
         self.execute()
 
@@ -549,6 +557,19 @@ class RuntimeScreen(Screen):
             f"求解器报告最优 {solver.get('optimal', 0)}  求解器到时 {solver.get('time_limit', 0)}  "
             f"其他原生结果 {counts['completed'] - solver.get('optimal', 0) - solver.get('time_limit', 0)}"
         )
+        features = snapshot.features or {}
+        coverage = snapshot.coverage or {}
+        feature_text = (
+            f"L1 缓存命中 {features.get('hit', 0)} · 提取 {features.get('miss', 0)} · 缺失 {features.get('failed', 0)}"
+            if snapshot.features is not None else ""
+        )
+        trace_text = "L2 " + " · ".join(f"{key} {value}" for key, value in sorted(coverage.items())) if coverage else ""
+        size_text = f"轨迹预计 {format_bytes(snapshot.estimated_telemetry_bytes)}" if snapshot.estimated_telemetry_bytes else ""
+        self.query_one("#observation-status", Static).update("  ".join(filter(None, (feature_text, trace_text, size_text))))
+        self.query_one("#raw-log-location", Static).update(
+            f"原生日志  {snapshot.path / 'observations'}/<attempt>/solver.raw.log"
+            if snapshot.estimated_telemetry_bytes else ""
+        )
         active = self.query_one("#active", DataTable)
         active.clear()
         for record in snapshot.active:
@@ -557,6 +578,7 @@ class RuntimeScreen(Screen):
                 LABELS[record["solver"]],
                 ",".join(map(str, record["cpu_ids"])),
                 f"{record['elapsed']:.1f}s",
+                f"{observed / 1e9:.1f}s" if (observed := record.get("last_observed_ns")) is not None else "—",
             )
         current = tuple(record.run.run_id for record in snapshot.recent)
         if current != self.previous_recent:
