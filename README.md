@@ -78,11 +78,29 @@ miprism validate ~/experiment.miprism.zip --json
 
 打包包含完整计划、已终结的所有尝试及其会话环境。默认写入实验的 `bundles/`，相同内容的快照使用相同的 Bundle ID。正在运行的实验可以先用 `Ctrl+C` 停止并保存，再打包。无终端时请指定实验或传 `--latest`。
 
-`public` 是默认配置，支持已登记的标准套件和 HiGHS、SCIP，应用公开参数白名单。可在首次公开打包时用 `--public-label` 写入公开名称。自定义算例和 Gurobi 结果使用 `private`，自定义算例在包内以内容哈希生成的名称标识。两种包都排除模型原文件、路径、日志和凭证。打包、查看和校验均在本机完成，在线发布等待网站 API 接入。
+`public` 是默认配置，支持已登记的标准套件和 HiGHS、SCIP，应用公开参数白名单。可在首次公开打包时用 `--public-label` 写入公开名称。自定义算例和 Gurobi 结果使用 `private`，自定义算例在包内以内容哈希生成的名称标识。两种包都排除模型原文件、路径、日志和凭证。打包、查看和校验均在本机完成。
 
 交换模型与 [MBP 1.0 JSON Schema](src/miprism/protocol/schemas/1.0/mbp.schema.json) 随 wheel 分发。另有可用于校验器对接的[合成测试包](src/miprism/protocol/conformance/synthetic-private.miprism.zip)。
 
 网站接入可直接复用 `miprism.protocol.bundle.validate_bundle`。Bundle ID 是 `manifest.json` 规范字节的 SHA-256，ZIP 压缩方式和条目顺序可变。发布契约以 `POST /api/v1/bundles` 接收公开 ZIP，以 `Idempotency-Key` 传递 Bundle ID，再通过 `GET /api/v1/bundles/{bundle_id}` 查询回执。合成包用于验证交换格式，发布接口使用按账号隔离的本地模拟服务测试。
+
+## 发布到 Community Benchmarks
+
+受邀后，在网站的 [Account 页面](https://118.195.234.214/account) 创建 publish token。
+安装可选的 `publish` extra 可使用系统凭证库。CLI 也支持权限为 0600 的本机凭证文件，
+以及通过 `MIPRISM_PUBLISH_TOKEN` 从环境提供临时凭证。
+
+```bash
+miprism login --server https://118.195.234.214
+miprism publish --latest
+miprism publication status --latest
+miprism logout
+```
+
+`publish` 支持实验 ID、实验目录和已有的 public MBP ZIP。发布前会展示固定快照与条款，
+脚本可用 `--accept-policy community-policy-v1` 明确授权。回执按服务器、账号和 Bundle ID 保存。
+网站审核通过后，回执会包含公开实验链接。已提交的原包也可通过
+`miprism publication status /path/to/bundle.miprism.zip` 查询。
 
 ## 开发与验收
 

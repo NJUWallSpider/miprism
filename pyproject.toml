@@ -22,6 +22,7 @@ dependencies = [
 highs = ["highspy>=1.12,<2"]
 gurobi = ["gurobipy>=12,<15"]
 scip = ["pyscipopt>=6,<7"]
+publish = ["keyring>=25,<27"]
 
 [project.scripts]
 miprism = "miprism.cli:app"

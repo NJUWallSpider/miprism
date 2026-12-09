@@ -15,7 +15,7 @@ from typing import Annotated, cast
 import typer
 from pydantic import ValidationError
 
-from miprism import __version__
+from miprism import __version__, publication
 from miprism.common import Cancelled, MiprismError, json_text
 from miprism.config import (
     BenchmarkConfig,
@@ -57,6 +57,10 @@ app = typer.Typer(
     no_args_is_help=True,
     pretty_exceptions_show_locals=False,
 )
+app.command()(publication.login)
+app.command()(publication.logout)
+app.command()(publication.publish)
+app.add_typer(publication.app, name="publication")
 
 
 @app.callback(invoke_without_command=True)

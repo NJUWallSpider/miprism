@@ -51,6 +51,14 @@ ROWS = {
 }
 
 
+@dataclass(frozen=True)
+class BundleLimits:
+    compressed_bytes: int = MAX_ZIP_BYTES
+    expanded_bytes: int = MAX_UNZIPPED_BYTES
+    tasks: int = MAX_TASKS
+    runs: int = MAX_RUNS
+
+
 class BundleError(ValueError):
     def __init__(
         self,
@@ -239,9 +247,10 @@ def validate_run(run: Run, config: Configuration, environment: Environment, line
                 )
 
 
-def validate_snapshot(snapshot: Snapshot, profile: Profile) -> None:
+def _validate_snapshot(snapshot: Snapshot, profile: Profile | None) -> None:
     public = profile == "public"
-    check_policy("experiment.json", 1, policy.check_experiment, snapshot.experiment)
+    if profile is not None:
+        check_policy("experiment.json", 1, policy.check_experiment, snapshot.experiment)
     if len(snapshot.tasks) != snapshot.experiment.task_count:
         raise failure(
             "experiment.json", 1, "/task_count", "the declared plan count differs from tasks.jsonl"
@@ -256,13 +265,15 @@ def validate_snapshot(snapshot: Snapshot, profile: Profile) -> None:
     for line, row in enumerate(snapshot.instances, 1):
         if len({canonical(ref) for ref in row.catalog_refs}) != len(row.catalog_refs):
             raise failure("instances.jsonl", line, "/catalog_refs", "repeated catalog reference")
-        check_policy("instances.jsonl", line, policy.check_instance, row, public=public)
+        if profile is not None:
+            check_policy("instances.jsonl", line, policy.check_instance, row, public=public)
     for line, row in enumerate(snapshot.configurations, 1):
         if digest(canonical(row.model_dump(mode="json", exclude={"config_id"}))) != row.config_id:
             raise failure(
                 "configurations.jsonl", line, "/config_id", "configuration digest differs"
             )
-        check_policy("configurations.jsonl", line, policy.check_configuration, row, public=public)
+        if profile is not None:
+            check_policy("configurations.jsonl", line, policy.check_configuration, row, public=public)
     for line, row in enumerate(snapshot.environments, 1):
         if row.available_physical_cores > len(row.available_cpu_ids):
             raise failure(
@@ -280,7 +291,8 @@ def validate_snapshot(snapshot: Snapshot, profile: Profile) -> None:
                 "/cgroup_memory_limit_bytes",
                 "limit value and kind disagree",
             )
-        check_policy("environments.jsonl", line, policy.check_environment, row)
+        if profile is not None:
+            check_policy("environments.jsonl", line, policy.check_environment, row)
     repetitions = defaultdict(set)
     for line, task in enumerate(snapshot.tasks, 1):
         if task.task_id != line:
@@ -315,11 +327,33 @@ def validate_snapshot(snapshot: Snapshot, profile: Profile) -> None:
         used_environments.add(run.environment_id)
         config = configurations[snapshot.tasks[run.task_id - 1].config_id]
         validate_run(run, config, environments[run.environment_id], line)
-        check_policy("runs.jsonl", line, policy.check_run, run, config, public=public)
+        if profile is not None:
+            check_policy("runs.jsonl", line, policy.check_run, run, config, public=public)
     if used_environments != set(environments):
         raise BundleError(
             "semantic", "snapshot contains an unused environment", file="environments.jsonl"
         )
+
+
+def evaluate_policy(snapshot: Snapshot, profile: Profile, *, version: int = policy.POLICY_VERSION) -> None:
+    if version != policy.POLICY_VERSION:
+        raise BundleError("policy", "unsupported exchange policy version")
+    public = profile == "public"
+    check_policy("experiment.json", 1, policy.check_experiment, snapshot.experiment)
+    for line, row in enumerate(snapshot.instances, 1):
+        check_policy("instances.jsonl", line, policy.check_instance, row, public=public)
+    for line, row in enumerate(snapshot.configurations, 1):
+        check_policy("configurations.jsonl", line, policy.check_configuration, row, public=public)
+    for line, row in enumerate(snapshot.environments, 1):
+        check_policy("environments.jsonl", line, policy.check_environment, row)
+    configurations = {row.config_id: row for row in snapshot.configurations}
+    for line, row in enumerate(snapshot.runs, 1):
+        config = configurations[snapshot.tasks[row.task_id - 1].config_id]
+        check_policy("runs.jsonl", line, policy.check_run, row, config, public=public)
+
+
+def validate_snapshot(snapshot: Snapshot, profile: Profile) -> None:
+    _validate_snapshot(snapshot, profile)
 
 
 def parse_object(data: bytes, cls: type[WireModel], filename: str, line: int) -> WireModel:
@@ -345,7 +379,7 @@ def parse_object(data: bytes, cls: type[WireModel], filename: str, line: int) ->
         ) from None
 
 
-def entries(archive: zipfile.ZipFile) -> None:
+def entries(archive: zipfile.ZipFile, expanded_bytes: int = MAX_UNZIPPED_BYTES) -> None:
     members = archive.infolist()
     if len(members) != 7 or {part.filename for part in members} != {"manifest.json", *PAYLOADS}:
         raise BundleError("zip_entries", "expected seven unique MBP members at the ZIP root")
@@ -359,7 +393,7 @@ def entries(archive: zipfile.ZipFile) -> None:
             raise BundleError(
                 "zip_entries", "invalid ZIP entry type or encryption", file=part.filename
             )
-    if sum(part.file_size for part in members) > MAX_UNZIPPED_BYTES:
+    if sum(part.file_size for part in members) > expanded_bytes:
         raise BundleError("limit", "ZIP expanded-size limit exceeded")
 
 
@@ -408,7 +442,8 @@ def read_rows(archive, name, model, limit, remaining, expected=None) -> tuple[tu
     return tuple(rows), size, checksum
 
 
-def validate_bundle(path: Path | bytes) -> Bundle:
+def _read_bundle(path: Path | bytes, *, limits: BundleLimits, legacy_policy: bool) -> Bundle:
+    expanded_bytes = min(limits.expanded_bytes, MAX_UNZIPPED_BYTES)
     try:
         if isinstance(path, bytes):
             size = len(path)
@@ -417,17 +452,21 @@ def validate_bundle(path: Path | bytes) -> Bundle:
             if not stat.S_ISREG(info.st_mode):
                 raise BundleError("zip", "expected a regular ZIP file")
             size = info.st_size
-        if size > MAX_ZIP_BYTES:
+        if size > min(limits.compressed_bytes, MAX_ZIP_BYTES):
             raise BundleError("limit", "ZIP file exceeds the compressed size limit")
         with zipfile.ZipFile(io.BytesIO(path) if isinstance(path, bytes) else path) as archive:
-            entries(archive)
+            entries(archive, expanded_bytes)
             (manifest,), size, checksum = read_rows(
-                archive, "manifest.json", Manifest, 1, MAX_UNZIPPED_BYTES
+                archive, "manifest.json", Manifest, 1, expanded_bytes
             )
             payloads = []
             for name, (model, limit) in ROWS.items():
+                if name in {"environments.jsonl", "runs.jsonl"}:
+                    limit = min(limit, limits.runs)
+                elif name != "experiment.json":
+                    limit = min(limit, limits.tasks)
                 rows, actual_size, _ = read_rows(
-                    archive, name, model, limit, MAX_UNZIPPED_BYTES - size, manifest.files[name]
+                    archive, name, model, limit, expanded_bytes - size, manifest.files[name]
                 )
                 size += actual_size
                 payloads.append(rows[0] if name == "experiment.json" else rows)
@@ -451,8 +490,17 @@ def validate_bundle(path: Path | bytes) -> Bundle:
             file="experiment.json",
             pointer="/experiment_id",
         )
-    validate_snapshot(snapshot, manifest.profile)
+    _validate_snapshot(snapshot, manifest.profile if legacy_policy else None)
     return Bundle(f"sha256:{checksum}", manifest, snapshot)
+
+
+def read_bundle(path: Path | bytes, *, limits: BundleLimits = BundleLimits()) -> Bundle:
+    """Validate MBP encoding, identity and references independently of publication policy."""
+    return _read_bundle(path, limits=limits, legacy_policy=False)
+
+
+def validate_bundle(path: Path | bytes) -> Bundle:
+    return _read_bundle(path, limits=BundleLimits(), legacy_policy=True)
 
 
 def records(rows: tuple, jsonl: bool) -> Iterator[bytes]:

@@ -1,4 +1,4 @@
-"""Client for the future MBP endpoint. The offline CLI does not invoke it."""
+"""HTTP client for publishing immutable MBP snapshots."""
 
 import http.client
 import ipaddress
@@ -19,6 +19,7 @@ from miprism.protocol.canonical import unique_keys
 from miprism.protocol.models import UUID, Digest, Text, Timestamp, UInt, WireModel
 
 API = "/api/v1/bundles"
+ACCOUNT_API = "/api/v1/auth/me"
 MAX_RESPONSE = 64 * 1024
 
 
@@ -41,6 +42,12 @@ class Receipt(WireModel):
     publication_state: Literal["published", "pending_review", "rejected", "withdrawn"]
     accepted: Accepted
     experiment_url: Text | None
+
+
+class PublicationAccount(WireModel):
+    account_id: UUID
+    consent_version: Text
+    terms_url: Text
 
 
 class PublishError(RuntimeError):
@@ -102,15 +109,22 @@ class Client:
         self._token = token
         self._sleep = sleep
 
-    def _request(self, method: str, route: str, *, bundle_id: str, body: bytes | None = None):
+    def _request(
+        self, method: str, route: str, *, bundle_id: str | None = None,
+        consent: Consent | None = None, body: bytes | None = None,
+    ):
         server = urlsplit(self.origin)
         connection_type = (
             http.client.HTTPSConnection if server.scheme == "https" else http.client.HTTPConnection
         )
-        connection = connection_type(server.hostname, server.port, timeout=15)
+        connection = connection_type(server.hostname, server.port, timeout=30)
         headers = {"Authorization": f"Bearer {self._token}"}
-        if body is not None:
-            headers.update({"Content-Type": "application/zip", "Idempotency-Key": bundle_id})
+        if body is not None and bundle_id is not None and consent is not None:
+            headers.update({
+                "Content-Type": "application/zip",
+                "Idempotency-Key": bundle_id,
+                "Miprism-Consent-Version": consent.version,
+            })
         try:
             connection.request(method, route, body=body, headers=headers)
             response = connection.getresponse()
@@ -124,20 +138,22 @@ class Client:
         finally:
             connection.close()
 
-    def _receipt(self, data: bytes, bundle: Bundle) -> Receipt:
+    def _receipt(self, data: bytes, bundle_id: str, bundle: Bundle | None = None) -> Receipt:
         try:
             value = Receipt.model_validate(json.loads(data, object_pairs_hook=unique_keys))
         except (ValueError, ValidationError, RecursionError):
             raise PublishError("Server returned an invalid publication receipt.") from None
-        accepted = value.accepted
-        snapshot = bundle.snapshot
-        expected = (len(snapshot.tasks), len(snapshot.runs), len(snapshot.environments))
-        if (
-            value.bundle_id != bundle.bundle_id
-            or value.experiment_id != snapshot.experiment.experiment_id
-            or (accepted.tasks, accepted.runs, accepted.environments) != expected
-        ):
+        if value.bundle_id != bundle_id:
             raise PublishError("Publication receipt does not match the validated snapshot.")
+        if bundle is not None:
+            accepted = value.accepted
+            snapshot = bundle.snapshot
+            expected = (len(snapshot.tasks), len(snapshot.runs), len(snapshot.environments))
+            if (
+                value.experiment_id != snapshot.experiment.experiment_id
+                or (accepted.tasks, accepted.runs, accepted.environments) != expected
+            ):
+                raise PublishError("Publication receipt does not match the validated snapshot.")
         if value.publication_state == "published":
             if value.experiment_url is None:
                 raise PublishError("Published receipt is missing the experiment URL.")
@@ -152,13 +168,25 @@ class Client:
         return value
 
     def lookup(self, bundle: Bundle) -> Receipt | None:
-        route = f"{API}/{quote(bundle.bundle_id, safe=':')}"
-        status, data, _ = self._request("GET", route, bundle_id=bundle.bundle_id)
+        return self.lookup_id(bundle.bundle_id, bundle=bundle)
+
+    def lookup_id(self, bundle_id: str, *, bundle: Bundle | None = None) -> Receipt | None:
+        route = f"{API}/{quote(bundle_id, safe=':')}"
+        status, data, _ = self._request("GET", route)
         if status == 200:
-            return self._receipt(data, bundle)
+            return self._receipt(data, bundle_id, bundle)
         if status == 404:
             return None
         raise PublishError(f"Publication receipt query failed with HTTP {status}.", status)
+
+    def account(self) -> PublicationAccount:
+        status, data, _ = self._request("GET", ACCOUNT_API)
+        if status != 200:
+            raise PublishError(f"Publication authentication failed with HTTP {status}.", status)
+        try:
+            return PublicationAccount.model_validate(json.loads(data, object_pairs_hook=unique_keys))
+        except (ValueError, ValidationError, RecursionError):
+            raise PublishError("Server returned invalid publication account information.") from None
 
     def deliver(
         self,
@@ -178,12 +206,12 @@ class Client:
             header = None
             try:
                 status, data, header = self._request(
-                    "POST", API, bundle_id=bundle.bundle_id, body=body
+                    "POST", API, bundle_id=bundle.bundle_id, consent=consent, body=body
                 )
             except (OSError, http.client.HTTPException):
                 status, data = 0, b""
             if status == 200 or status == 201:
-                receipt = self._receipt(data, bundle)
+                receipt = self._receipt(data, bundle.bundle_id, bundle)
                 record(self.origin, bundle, consent, receipt)
                 return receipt
             uncertain = status == 0 or 500 <= status <= 599
@@ -202,6 +230,12 @@ class Client:
                     record(self.origin, bundle, consent, receipt)
                     return receipt
             if not uncertain and status != 429:
+                if status == 403:
+                    raise PublishError(
+                        "Publication authorization was refused. Check your invitation, token, "
+                        "and current terms before retrying.",
+                        status,
+                    )
                 raise PublishError(f"Publication rejected with HTTP {status}.", status)
             delay = max(2**attempt, retry_after(header))
             if attempt == 2 or delay > 30:
