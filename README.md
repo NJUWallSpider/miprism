@@ -91,11 +91,14 @@ miprism validate ~/experiment.miprism.zip --json
 以及通过 `MIPRISM_PUBLISH_TOKEN` 从环境提供临时凭证。
 
 ```bash
-miprism login --server https://118.195.234.214
+miprism login
 miprism publish --latest
 miprism publication status --latest
 miprism logout
 ```
+
+CLI 默认连接 ORWeb。使用其他部署时，可通过 `miprism login --server URL` 保存服务器地址，
+或用 `--server` 和 `MIPRISM_SERVER` 为当前调用指定地址。
 
 `publish` 支持实验 ID、实验目录和已有的 public MBP ZIP。发布前会展示固定快照与条款，
 脚本可用 `--accept-policy community-policy-v1` 明确授权。回执按服务器、账号和 Bundle ID 保存。

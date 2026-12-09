@@ -8,12 +8,29 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
+from miprism import publication
 from miprism.experiments import pack_experiment
 from miprism.protocol.bundle import validate_bundle, write_bundle
 from miprism.protocol.canonical import canonical
 from miprism.protocol.models import timestamp
 from miprism.protocol.publish import API, Client, Consent, PublishError
 from miprism.storage import open_state
+
+
+def test_publication_origin_defaults_to_community_server(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.delenv("MIPRISM_SERVER", raising=False)
+
+    assert publication.origin(None) == "https://118.195.234.214"
+
+    saved = publication.credentials_dir() / "server"
+    saved.parent.mkdir(parents=True)
+    saved.write_text("https://saved.example\n")
+    assert publication.origin(None) == "https://saved.example"
+
+    monkeypatch.setenv("MIPRISM_SERVER", "https://environment.example")
+    assert publication.origin(None) == "https://environment.example"
+    assert publication.origin("https://explicit.example") == "https://explicit.example"
 
 
 @pytest.fixture

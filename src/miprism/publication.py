@@ -20,8 +20,10 @@ from miprism.protocol.canonical import canonical
 from miprism.protocol.models import timestamp
 from miprism.protocol.publish import Client, Consent, PublishError, Receipt, origin_for
 
+DEFAULT_SERVER = "https://118.195.234.214"
+
 app = typer.Typer(no_args_is_help=True, help="Check publication receipts.")
-Server = Annotated[str | None, typer.Option("--server", help="Publication origin")]
+Server = Annotated[str | None, typer.Option("--server", help="Override the publication origin")]
 Reference = Annotated[str | None, typer.Argument(help="Experiment ID, directory or MBP ZIP")]
 Latest = Annotated[bool, typer.Option("--latest", help="Select the latest local experiment")]
 
@@ -48,10 +50,8 @@ def origin(value: str | None) -> str:
     current = credentials_dir() / "server"
     if not chosen and current.is_file():
         chosen = current.read_text().strip()
-    if not chosen:
-        raise PublishError("Set MIPRISM_SERVER or pass --server with your publication origin.")
     try:
-        return origin_for(chosen, loopback=allow_loopback())
+        return origin_for(chosen or DEFAULT_SERVER, loopback=allow_loopback())
     except ValueError as exc:
         raise PublishError("Invalid publication origin.") from exc
 
