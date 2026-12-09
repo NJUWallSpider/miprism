@@ -10,9 +10,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from miprism.common import MiprismError, atomic_write
+from miprism.common import MiprismError, atomic_write, json_text
 from miprism.executor import Measurement, RunSpec
-from miprism.hardware import REQUIRED_CONTROLLERS, Hardware, cgroup_path, read
+from miprism.hardware import CGROUP_MOUNT, REQUIRED_CONTROLLERS, Hardware, cgroup_path, read
 from miprism.worker import Job, SelfTest
 
 SELF_TEST_MEMORY = 64 * 1024**2
@@ -36,8 +36,7 @@ class Running:
         return Path(self.folder.name)
 
     def result_file(self, name: str) -> Path:
-        path = self.path / "output" / name
-        return path if path.is_file() else self.path / name
+        return worker_artifact(self.path, name)
 
     def stop(self) -> None:
         if self.stop_requested:
@@ -62,24 +61,17 @@ class Running:
         with (self.path / "executor.log").open("rb") as log:
             return log.read(1600).decode(errors="replace").strip()
 
-    def close(self) -> None:
+    def close(self, *, preserve: bool = False) -> None:
         if self.process.poll() is None:
             self.stop()
             self.process.wait()
         if self.process.stdin is not None:
             self.process.stdin.close()
-        try:
-            if self.group is not None:
-                clean_cgroup(self.group)
-            elif self.unit is not None and not (self.path / "measurements.json").is_file():
-                subprocess.run(
-                    ["systemctl", "--user", "stop", self.unit],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    timeout=10,
-                    check=False,
-                )
-        finally:
+        if self.group is not None:
+            clean_cgroup(self.group)
+        elif self.unit is not None and not (self.path / "measurements.json").is_file():
+            stop_scope(self.unit)
+        if not preserve:
             self.folder.cleanup()
 
 
@@ -97,6 +89,44 @@ def clean_cgroup(group: Path) -> None:
             if attempt == 49:
                 raise
             time.sleep(0.02)
+
+
+def worker_artifact(folder: Path, name: str) -> Path:
+    output = folder / "output" / name
+    return output if output.is_file() else folder / name
+
+
+def stop_scope(unit: str) -> None:
+    stopped = subprocess.run(
+        ["systemctl", "--user", "stop", unit], capture_output=True, timeout=10, check=False
+    )
+    if stopped.returncode:
+        status = subprocess.run(
+            ["systemctl", "--user", "show", "-p", "LoadState", "--value", unit],
+            capture_output=True,
+            timeout=10,
+            check=False,
+        )
+        if status.stdout.strip() != b"not-found":
+            raise MiprismError(f"Could not confirm cleanup of scope {unit}")
+
+
+def clean_abandoned(folder: Path, run_id: str) -> None:
+    marker = folder / "lease.json"
+    if not marker.is_file():
+        # The launch can only occur after writing this marker.
+        return
+    data = json.loads(marker.read_bytes())
+    name = f"miprism-{uuid.UUID(run_id).hex}"
+    if data["group"] is not None:
+        group = Path(data["group"]).resolve()
+        if group.name != name or not group.is_relative_to(CGROUP_MOUNT):
+            raise MiprismError("Invalid cgroup in abandoned worker metadata")
+        clean_cgroup(group)
+    elif data["unit"] == f"{name}.scope":
+        stop_scope(data["unit"])
+    else:
+        raise MiprismError("Invalid scope in abandoned worker metadata")
 
 
 class Engine:
@@ -125,14 +155,29 @@ class Engine:
         )
 
     def launch(
-        self, root: Path, spec: RunSpec, request: Job | SelfTest, lock_fd: int | None = None
+        self,
+        root: Path,
+        spec: RunSpec,
+        request: Job | SelfTest,
+        lock_fd: int | None = None,
+        *,
+        run_id: str | None = None,
     ) -> Running:
-        folder = tempfile.TemporaryDirectory(prefix="task-", dir=root)
+        folder = tempfile.TemporaryDirectory(
+            prefix=f"task-{run_id}-" if run_id else "task-",
+            dir=root,
+            delete=run_id is None,
+        )
         directory = Path(folder.name).resolve()
-        identifier = uuid.uuid4().hex
+        identifier = uuid.UUID(run_id).hex if run_id else uuid.uuid4().hex
         group = self.root / f"miprism-{identifier}" if self.root is not None else None
         unit = None if group is not None else f"miprism-{identifier}.scope"
         try:
+            if run_id is not None:
+                atomic_write(
+                    directory / "lease.json",
+                    json_text({"group": str(group) if group else None, "unit": unit}),
+                )
             atomic_write(directory / "spec.json", spec.model_dump_json())
             request_name = "job.json" if isinstance(request, Job) else "self-test.json"
             atomic_write(directory / request_name, request.model_dump_json())

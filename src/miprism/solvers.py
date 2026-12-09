@@ -6,9 +6,70 @@ from pydantic import Field
 
 from miprism.common import MiprismError
 from miprism.config import BenchmarkConfig, Model, SolverConfig, SolverName, SolverValue
+from miprism.protocol.models import (
+    ExtendedNumber,
+    ModelObservation,
+    Number,
+    SolverResult,
+    SpecialNumber,
+)
 
 NAMES: tuple[SolverName, ...] = ("highs", "gurobi", "scip")
 LABELS = {"highs": "HiGHS", "gurobi": "Gurobi", "scip": "SCIP"}
+ADAPTER_VERSION = "1.0.0"
+
+HIGHS_STATUS = {
+    "kOptimal": "optimal",
+    "kInfeasible": "infeasible",
+    "kUnbounded": "unbounded",
+    "kUnboundedOrInfeasible": "infeasible_or_unbounded",
+    "kTimeLimit": "time_limit",
+    "kIterationLimit": "iteration_limit",
+    "kObjectiveBound": "objective_limit",
+    "kObjectiveTarget": "objective_limit",
+    "kSolutionLimit": "solution_limit",
+    "kInterrupt": "interrupted",
+    "kMemoryLimit": "memory_limit",
+    "kHighsInterrupt": "interrupted",
+}
+GUROBI_STATUS = {
+    1: ("LOADED", "unknown"),
+    2: ("OPTIMAL", "optimal"),
+    3: ("INFEASIBLE", "infeasible"),
+    4: ("INF_OR_UNBD", "infeasible_or_unbounded"),
+    5: ("UNBOUNDED", "unbounded"),
+    6: ("CUTOFF", "objective_limit"),
+    7: ("ITERATION_LIMIT", "iteration_limit"),
+    8: ("NODE_LIMIT", "node_limit"),
+    9: ("TIME_LIMIT", "time_limit"),
+    10: ("SOLUTION_LIMIT", "solution_limit"),
+    11: ("INTERRUPTED", "interrupted"),
+    12: ("NUMERIC", "numerical_error"),
+    13: ("SUBOPTIMAL", "unknown"),
+    14: ("INPROGRESS", "unknown"),
+    15: ("USER_OBJ_LIMIT", "objective_limit"),
+    16: ("WORK_LIMIT", "other_limit"),
+    17: ("MEM_LIMIT", "memory_limit"),
+}
+SCIP_STATUS = {
+    "optimal": "optimal",
+    "infeasible": "infeasible",
+    "unbounded": "unbounded",
+    "timelimit": "time_limit",
+    "gaplimit": "gap_limit",
+    "memlimit": "memory_limit",
+    "inforunbd": "infeasible_or_unbounded",
+    "userinterrupt": "interrupted",
+    "terminate": "interrupted",
+    "sollimit": "solution_limit",
+    "bestsollimit": "solution_limit",
+    "nodelimit": "node_limit",
+    "totalnodelimit": "node_limit",
+    "stallnodelimit": "node_limit",
+    "restartlimit": "other_limit",
+    "primallimit": "objective_limit",
+    "duallimit": "objective_limit",
+}
 
 
 class SolverInfo(Model):
@@ -17,26 +78,6 @@ class SolverInfo(Model):
     available: bool = False
     concurrent: bool = False
     detail: str | None = None
-
-
-class ModelInfo(Model):
-    rows: int
-    columns: int
-    nonzeros: int | None
-    binary_variables: int
-    integer_variables: int
-    continuous_variables: int
-    objective_sense: Literal["minimize", "maximize"]
-
-
-class SolverResult(Model):
-    solver_status: str
-    native_status: str
-    solver_runtime_s: float | None
-    has_solution: bool
-    primal_bound: float | None
-    dual_bound: float | None
-    relative_gap: float | None
 
 
 class SolverProbe(Model):
@@ -128,7 +169,25 @@ def finite(value: float | None, limit: float = math.inf) -> float | None:
     return float(value)
 
 
+def extended(
+    value: float | None, infinity: float = math.inf, *, gap: bool = False
+) -> ExtendedNumber:
+    if value is None or math.isnan(value) or gap and value < 0:
+        return SpecialNumber(kind="unknown")
+    if abs(value) >= infinity:
+        return SpecialNumber(kind="neg_inf" if value < 0 else "pos_inf")
+    return Number(kind="finite", value=float(value))
+
+
+class NativeSolverError(MiprismError):
+    def __init__(self, message: str, result: SolverResult):
+        super().__init__(message)
+        self.result = result
+
+
 class Highs:
+    remote_solving = "local"
+
     def __init__(self) -> None:
         import highspy
 
@@ -145,66 +204,63 @@ class Highs:
             if self.model.setOptionValue(name, value) != self.api.HighsStatus.kOk:
                 raise MiprismError(f"HiGHS rejected {name}={value!r}")
 
-    def read(self, path: Path) -> ModelInfo:
+    def applied(self, options: dict[str, SolverValue]) -> dict[str, SolverValue]:
+        observed = {}
+        for name in options:
+            status, value = self.model.getOptionValue(name)
+            if status != self.api.HighsStatus.kOk:
+                raise MiprismError(f"HiGHS could not read the applied parameter {name}")
+            observed[name] = value
+        return observed
+
+    def read(self, path: Path) -> ModelObservation:
         if self.model.readModel(str(path)) == self.api.HighsStatus.kError:
             raise MiprismError(f"HiGHS could not read {path.name}")
         lp = self.model.getLp()
         var_types = self.api.HighsVarType
-        integers = sum(
-            kind in (var_types.kInteger, var_types.kSemiInteger, var_types.kImplicitInteger)
-            for kind in lp.integrality_
+        simple = all(
+            kind in (var_types.kInteger, var_types.kContinuous) for kind in lp.integrality_
         )
+        integers = sum(kind == var_types.kInteger for kind in lp.integrality_)
         binary = sum(
             kind == var_types.kInteger and lower == 0 and upper == 1
             for kind, lower, upper in zip(lp.integrality_, lp.col_lower_, lp.col_upper_)
         )
-        return ModelInfo(
+        return ModelObservation(
+            source="solver_api:highs",
+            stage="loaded_pre_optimize",
             rows=lp.num_row_,
             columns=lp.num_col_,
             nonzeros=self.model.getNumNz(),
             binary_variables=binary,
-            integer_variables=integers - binary,
-            continuous_variables=lp.num_col_ - integers,
+            integer_variables=integers - binary if simple else None,
+            continuous_variables=lp.num_col_ - integers if simple else None,
             objective_sense="minimize" if lp.sense_ == self.api.ObjSense.kMinimize else "maximize",
         )
 
     def solve(self, threads: int) -> SolverResult:
-        if self.model.run() == self.api.HighsStatus.kError:
-            raise MiprismError("HiGHS encountered an error during optimization")
+        failed = self.model.run() == self.api.HighsStatus.kError
         status = self.model.getModelStatus().name
-        state = {
-            "kOptimal": "optimal",
-            "kInfeasible": "infeasible",
-            "kUnbounded": "unbounded",
-            "kUnboundedOrInfeasible": "infeasible_or_unbounded",
-            "kTimeLimit": "time_limit",
-            "kIterationLimit": "iteration_limit",
-            "kObjectiveBound": "objective_limit",
-            "kObjectiveTarget": "objective_limit",
-            "kSolutionLimit": "solution_limit",
-            "kInterrupt": "interrupted",
-            "kMemoryLimit": "memory_limit",
-            "kHighsInterrupt": "interrupted",
-        }.get(status, "unknown")
         info = self.model.getInfo()
-        has_solution = (
-            info.primal_solution_status == self.api.SolutionStatus.kSolutionStatusFeasible
+        has_incumbent = (
+            (info.primal_solution_status == self.api.SolutionStatus.kSolutionStatusFeasible)
+            if info.valid
+            else None
         )
-        bound = finite(info.objective_function_value, self.api.kHighsInf) if has_solution else None
         mip = bool(self.model.getLp().integrality_)
-        return SolverResult(
-            solver_status=state,
+        result = SolverResult(
+            status=HIGHS_STATUS.get(status, "unknown"),
             native_status=status,
             solver_runtime_s=finite(self.model.getRunTime()),
-            has_solution=has_solution,
-            primal_bound=bound,
-            dual_bound=finite(info.mip_dual_bound, self.api.kHighsInf)
-            if mip
-            else bound
-            if state == "optimal"
-            else None,
-            relative_gap=finite(info.mip_gap, self.api.kHighsInf) if mip and has_solution else None,
+            has_incumbent=has_incumbent,
+            primal_bound=extended(info.objective_function_value if has_incumbent else None),
+            dual_bound=extended(info.mip_dual_bound if mip and info.valid else None),
+            native_relative_gap=extended(info.mip_gap if mip and info.valid else None, gap=True),
+            evidence="solver_reported",
         )
+        if failed:
+            raise NativeSolverError("HiGHS encountered an error during optimization", result)
+        return result
 
 
 class Gurobi:
@@ -222,6 +278,17 @@ class Gurobi:
     def version(self) -> str:
         return ".".join(map(str, self.api.gurobi.version()))
 
+    @property
+    def remote_solving(self) -> Literal["remote", "unknown"]:
+        # An environment can obtain server settings during start(). Never read credential values.
+        for name in ("ComputeServer", "CSManager", "WorkerPool", "CloudPool"):
+            try:
+                if self.environment.getParam(name):
+                    return "remote"
+            except (AttributeError, self.api.GurobiError):
+                continue
+        return "unknown"
+
     def configure(self, options: dict[str, SolverValue]) -> None:
         for name, value in options.items():
             # Parameter abbreviations and wildcards would make conflict checks ambiguous.
@@ -231,68 +298,61 @@ class Gurobi:
             self.model.setParam(info[0], value)
         self.options = options
 
-    def read(self, path: Path) -> ModelInfo:
+    def applied(self, options: dict[str, SolverValue]) -> dict[str, SolverValue]:
+        observed = {}
+        for name in options:
+            information = self.model.getParamInfo(name)
+            if information is None:
+                raise MiprismError(f"Gurobi could not read the applied parameter {name}")
+            observed[information[0]] = information[2]
+        return observed
+
+    def read(self, path: Path) -> ModelObservation:
         self.model.dispose()
         self.model = self.api.read(str(path), env=self.environment)
         self.configure(self.options)
         grb = self.api.GRB
-        total = self.model.NumVars
-        binary = self.model.NumBinVars
-        integer = self.model.NumIntVars - binary
-        return ModelInfo(
+        variables = self.model.getAttr("VType", self.model.getVars())
+        simple = all(kind in (grb.BINARY, grb.INTEGER, grb.CONTINUOUS) for kind in variables)
+        return ModelObservation(
+            source="solver_api:gurobi",
+            stage="loaded_pre_optimize",
             rows=self.model.NumConstrs,
-            columns=total,
+            columns=self.model.NumVars,
             nonzeros=self.model.NumNZs,
-            binary_variables=binary,
-            integer_variables=integer,
-            continuous_variables=total - binary - integer,
+            binary_variables=variables.count(grb.BINARY),
+            integer_variables=variables.count(grb.INTEGER) if simple else None,
+            continuous_variables=variables.count(grb.CONTINUOUS) if simple else None,
             objective_sense="minimize" if self.model.ModelSense == grb.MINIMIZE else "maximize",
         )
 
     def attribute(self, name: str) -> float | None:
         try:
-            return finite(self.model.getAttr(name), self.api.GRB.INFINITY)
+            return self.model.getAttr(name)
         except (AttributeError, self.api.GurobiError):
             return None
 
     def solve(self, threads: int) -> SolverResult:
         self.model.optimize()
         code = self.model.Status
-        native = {
-            2: "OPTIMAL",
-            3: "INFEASIBLE",
-            4: "INF_OR_UNBD",
-            5: "UNBOUNDED",
-            6: "CUTOFF",
-            7: "ITERATION_LIMIT",
-            8: "NODE_LIMIT",
-            9: "TIME_LIMIT",
-            10: "SOLUTION_LIMIT",
-            11: "INTERRUPTED",
-            12: "NUMERIC",
-            13: "SUBOPTIMAL",
-            15: "USER_OBJ_LIMIT",
-            16: "WORK_LIMIT",
-            17: "MEM_LIMIT",
-        }.get(code, str(code))
-        state = {
-            "INF_OR_UNBD": "infeasible_or_unbounded",
-            "MEM_LIMIT": "memory_limit",
-            "USER_OBJ_LIMIT": "objective_limit",
-        }.get(native, native.lower())
-        has_solution = self.model.SolCount > 0
+        native, status = GUROBI_STATUS.get(code, (str(code), "unknown"))
+        incumbent = self.model.SolCount > 0
+        infinity = self.api.GRB.INFINITY
         return SolverResult(
-            solver_status=state,
+            status=status,
             native_status=native,
-            solver_runtime_s=self.attribute("Runtime"),
-            has_solution=has_solution,
-            primal_bound=self.attribute("ObjVal") if has_solution else None,
-            dual_bound=self.attribute("ObjBound"),
-            relative_gap=self.attribute("MIPGap") if has_solution else None,
+            solver_runtime_s=finite(self.attribute("Runtime")),
+            has_incumbent=incumbent,
+            primal_bound=extended(self.attribute("ObjVal") if incumbent else None, infinity),
+            dual_bound=extended(self.attribute("ObjBound"), infinity),
+            native_relative_gap=extended(self.attribute("MIPGap"), infinity, gap=True),
+            evidence="solver_reported",
         )
 
 
 class Scip:
+    remote_solving = "local"
+
     def __init__(self) -> None:
         from pyscipopt import Model as ScipModel
 
@@ -308,6 +368,9 @@ class Scip:
         for name, value in options.items():
             self.model.setParam(name, value)
 
+    def applied(self, options: dict[str, SolverValue]) -> dict[str, SolverValue]:
+        return {name: self.model.getParam(name) for name in options}
+
     def check_concurrent(self) -> None:
         self.configure({"parallel/maxnthreads": 2, "parallel/minnthreads": 2, "limits/time": 1.0})
         x = self.model.addVar(vtype="B", obj=1)
@@ -316,7 +379,7 @@ class Scip:
         if self.model.getStatus() not in ("optimal", "timelimit"):
             raise MiprismError("SCIP did not return a result for the concurrent probe")
 
-    def read(self, path: Path) -> ModelInfo:
+    def read(self, path: Path) -> ModelObservation:
         self.model.readProblem(str(path))
         nonzeros = 0
         for constraint in self.model.getConss(transformed=False):
@@ -328,14 +391,22 @@ class Scip:
             return self.model_info(nonzeros)
         return self.model_info(None)
 
-    def model_info(self, nonzeros: int | None) -> ModelInfo:
-        return ModelInfo(
+    def model_info(self, nonzeros: int | None) -> ModelObservation:
+        binary, integer, continuous = (
+            self.model.getNBinVars(),
+            self.model.getNIntVars(),
+            self.model.getNContVars(),
+        )
+        simple = binary + integer + continuous == self.model.getNVars()
+        return ModelObservation(
+            source="solver_api:scip",
+            stage="loaded_pre_optimize",
             rows=self.model.getNConss(),
             columns=self.model.getNVars(),
             nonzeros=nonzeros,
-            binary_variables=self.model.getNBinVars(),
-            integer_variables=self.model.getNIntVars(),
-            continuous_variables=self.model.getNContVars(),
+            binary_variables=binary,
+            integer_variables=integer if simple else None,
+            continuous_variables=continuous if simple else None,
             objective_sense=self.model.getObjectiveSense(),
         )
 
@@ -345,27 +416,19 @@ class Scip:
         else:
             self.model.optimize()
         status = self.model.getStatus()
-        state = {
-            "timelimit": "time_limit",
-            "gaplimit": "gap_limit",
-            "memlimit": "memory_limit",
-            "inforunbd": "infeasible_or_unbounded",
-            "userinterrupt": "interrupted",
-            "sollimit": "solution_limit",
-            "nodelimit": "node_limit",
-        }.get(status, status)
         solution = self.model.getBestSol()
         infinity = self.model.infinity()
         return SolverResult(
-            solver_status=state,
+            status=SCIP_STATUS.get(status, "unknown"),
             native_status=status,
             solver_runtime_s=finite(self.model.getSolvingTime()),
-            has_solution=solution is not None,
-            primal_bound=finite(self.model.getSolObjVal(solution), infinity)
-            if solution is not None
-            else None,
-            dual_bound=finite(self.model.getDualbound(), infinity),
-            relative_gap=finite(self.model.getGap(), infinity) if solution is not None else None,
+            has_incumbent=solution is not None,
+            primal_bound=extended(
+                self.model.getSolObjVal(solution) if solution is not None else None, infinity
+            ),
+            dual_bound=extended(self.model.getDualbound(), infinity),
+            native_relative_gap=extended(self.model.getGap(), infinity, gap=True),
+            evidence="solver_reported",
         )
 
 
@@ -398,4 +461,5 @@ def probe(request: SolverProbe) -> SolverInfo:
 
 class NativeOutput(Model):
     data: SolverResult | None = None
+    error_code: str | None = None
     error: str | None = Field(default=None, max_length=1600)

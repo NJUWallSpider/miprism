@@ -3,6 +3,7 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
+from rich.text import Text
 from textual import on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -34,6 +35,7 @@ from miprism.config import (
     format_bytes,
     values_from_csv,
 )
+from miprism.experiments import ExperimentEntry
 from miprism.hardware import Hardware
 from miprism.planner import Plan, available_solvers, check_budget, create_plan
 from miprism.scheduler import Progress, RunOutcome, run_new
@@ -266,6 +268,7 @@ class PlanScreen(Screen[bool]):
         super().__init__()
         self.plan = plan
         self.hardware = hardware
+        self.runs_dir = runs_dir
         self.command = experiment_command(plan.config, runs_dir)
 
     def compose(self) -> ComposeResult:
@@ -279,7 +282,8 @@ class PlanScreen(Screen[bool]):
                 f"{format_bytes(benchmark.memory_bytes)} 内存\n"
                 f"求解时限 {benchmark.time_limit}s · 外部墙钟时限 {benchmark.wall_seconds}s\n"
                 f"并发上限 {plan.config.execution.jobs} · 最大线程配置可同时运行 "
-                f"{plan.concurrency(self.hardware)} 个任务",
+                f"{plan.concurrency(self.hardware)} 个任务\n"
+                f"结果保存目录  {self.runs_dir}",
                 markup=False,
             )
             yield Label("等价命令", classes="section")
@@ -311,6 +315,7 @@ class ConfigureScreen(Screen):
     FIELDS = (
         ("threads", "每任务线程数", "1"),
         ("seed", "随机种子", "0"),
+        ("repetitions", "独立重复次数", "1"),
         ("time-limit", "求解时限（秒）", str(DEFAULT_TIME)),
         ("wall-limit", "外部墙钟时限（可选）", ""),
         ("memory", "每任务内存", DEFAULT_MEMORY),
@@ -401,6 +406,7 @@ class ConfigureScreen(Screen):
                 benchmark=BenchmarkConfig(
                     threads=values_from_csv(self.value("threads")),
                     seeds=values_from_csv(self.value("seed")),
+                    repetitions=self.value("repetitions"),
                     time_limit=self.value("time-limit"),
                     wall_limit=self.value("wall-limit") or None,
                     memory_limit=self.value("memory"),
@@ -537,7 +543,7 @@ class RuntimeScreen(Screen):
         self.query_one("#totals", Static).update(
             f"待运行 {counts['pending']}  运行中 {counts['running']}  "
             f"已完成 {counts['completed']}  失败 {counts['failed']}  中断 {counts['interrupted']}\n"
-            f"最优 {solver.get('optimal', 0)}  求解器到时 {solver.get('time_limit', 0)}  "
+            f"求解器报告最优 {solver.get('optimal', 0)}  求解器到时 {solver.get('time_limit', 0)}  "
             f"其他原生结果 {counts['completed'] - solver.get('optimal', 0) - solver.get('time_limit', 0)}"
         )
         active = self.query_one("#active", DataTable)
@@ -549,18 +555,19 @@ class RuntimeScreen(Screen):
                 ",".join(map(str, record["cpu_ids"])),
                 f"{record['elapsed']:.1f}s",
             )
-        current = tuple(record["run_id"] for record in snapshot.recent)
+        current = tuple(record.run.run_id for record in snapshot.recent)
         if current != self.previous_recent:
             self.previous_recent = current
             recent = self.query_one("#recent", DataTable)
             recent.clear()
             for record in reversed(snapshot.recent):
-                result = record["result"]
-                wall = record["execution"]["wall_time_s"]
+                run = record.run
+                wall = run.measurement.wall_time_s
+                status = run.execution.outcome
+                if run.result:
+                    status = run.result.native_status if status == "returned" else f"{status} / {run.result.native_status}"
                 recent.add_row(
-                    record["instance"]["name"],
-                    LABELS[record["solver"]["name"]],
-                    result["native_status"] or result["execution_status"],
+                    Text(record.instance), LABELS[record.solver], status,
                     f"{wall:.2f}s" if wall is not None else "—",
                 )
 
@@ -622,3 +629,48 @@ class ConfigureApp(RunApp):
 
     def on_mount(self) -> None:
         self.push_screen(ConfigureScreen(self.hardware, self.runs_dir))
+
+
+class ExperimentsApp(App[Path]):
+    CSS = CSS + "\n#experiment-table { height: 1fr; }\n#experiment-detail { height: auto; margin-top: 1; }"
+    TITLE = "miprism"
+    BINDINGS = [*CANCEL_KEYS, Binding("q", "cancel", "退出")]
+
+    def __init__(self, entries: list[ExperimentEntry], *, select: bool = False) -> None:
+        super().__init__()
+        self.entries = {row.experiment_id: row for row in entries}
+        self.select = select
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="page"):
+            yield Label("选择实验" if self.select else "本地实验", classes="title")
+            yield DataTable(id="experiment-table", cursor_type="row")
+            yield Static("", id="experiment-detail", markup=False)
+        yield Footer()
+
+    def on_mount(self) -> None:
+        table = self.query_one(DataTable)
+        table.add_columns("实验 ID", "名称", "已结束", "发布")
+        for row in self.entries.values():
+            finished = row.tasks["completed"] + row.tasks["failed"]
+            table.add_row(
+                row.experiment_id[:8], Text(row.name), f"{finished}/{sum(row.tasks.values())}",
+                {"accepted": "已接收", "pending": "待确认", "local": "本地"}[row.publication],
+                key=row.experiment_id,
+            )
+        table.focus()
+
+    @on(DataTable.RowSelected)
+    def picked(self, event: DataTable.RowSelected) -> None:
+        row = self.entries[event.row_key.value]
+        if self.select:
+            self.exit(row.path)
+        else:
+            counts = row.tasks
+            self.query_one("#experiment-detail", Static).update(
+                f"{row.path}\n{row.created_at} · 已完成 {counts['completed']} · 失败 {counts['failed']}"
+                f" · 中断 {counts['interrupted']} · 运行中 {counts['running']} · 待运行 {counts['pending']}"
+            )
+
+    def action_cancel(self) -> None:
+        self.exit()

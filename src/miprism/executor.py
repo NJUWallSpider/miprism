@@ -10,6 +10,7 @@ from typing import Literal
 
 from miprism.common import atomic_write
 from miprism.config import Model
+from miprism.protocol.models import timestamp
 from miprism.solvers import finite
 
 
@@ -19,6 +20,7 @@ class RunSpec(Model):
     memory: int
     wall_limit: int
     container: bool
+    active_jobs_at_start: int | None = None
     operation: Literal["solve", "self-test"] = "solve"
 
 
@@ -30,6 +32,7 @@ class Measurement(Model):
     exit_signal: int | None = None
     termination_reason: str | None = None
     error: str | None = None
+    finished_at: str | None = None
 
 
 def stop_on_input(executor, finished: threading.Event) -> None:
@@ -66,7 +69,7 @@ def execute(workdir: Path, spec: RunSpec) -> Measurement:
         options = {
             "output_dir": str(workdir / "output"),
             "result_files_patterns": [
-                "model.json",
+                "observation.json",
                 "native.json",
                 "self-test-result.json",
                 "child.json",
@@ -88,6 +91,7 @@ def execute(workdir: Path, spec: RunSpec) -> Measurement:
             maxLogfileSize=12000,
             **options,
         )
+        finished_at = timestamp()
     finally:
         finished.set()
         watcher.join()
@@ -99,6 +103,7 @@ def execute(workdir: Path, spec: RunSpec) -> Measurement:
         exit_code=code.value if code is not None else None,
         exit_signal=code.signal if code is not None else None,
         termination_reason=measured.get("terminationreason"),
+        finished_at=finished_at,
     )
 
 

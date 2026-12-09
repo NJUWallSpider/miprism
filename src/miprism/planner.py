@@ -9,6 +9,7 @@ from pathlib import Path
 from miprism.common import Cancelled, MiprismError, atomic_write
 from miprism.config import ExperimentConfig, Model, SolverConfig, SolverName, SolverValue, SuiteName
 from miprism.hardware import Hardware
+from miprism.protocol.models import MAX_TASKS
 from miprism.solvers import NAMES, SolverInfo, SolverProbe, effective_options
 from miprism.suites import Instance, ResolvedSuite, resolve
 from miprism.worker import Job
@@ -148,12 +149,23 @@ def create_plan(
     check_budget(config, hardware)
     if resolved is None:
         resolved = resolve(config.instances, cancelled=cancelled)
+    benchmark = config.benchmark
+    count = (
+        len(resolved.instances)
+        * len(config.solvers)
+        * len(benchmark.threads)
+        * len(benchmark.seeds)
+        * benchmark.repetitions
+    )
+    if count > MAX_TASKS:
+        raise MiprismError(
+            f"Experiment has {count:,} tasks; MBP 1.0 supports at most {MAX_TASKS:,}."
+        )
     solvers, combinations = validate_solvers(config, cancelled)
     if config.instances.suite != "smoke":
         config = config.model_copy(
             update={"instances": config.instances.model_copy(update={"path": str(resolved.source)})}
         )
-    benchmark = config.benchmark
     tasks = tuple(
         Task(
             id=identifier,
@@ -163,8 +175,14 @@ def create_plan(
             seed=seed,
             parameters=combinations[(solver, threads, seed)],
         )
-        for identifier, (index, solver, threads, seed) in enumerate(
-            product(range(len(resolved.instances)), solvers, benchmark.threads, benchmark.seeds),
+        for identifier, (index, solver, threads, seed, _) in enumerate(
+            product(
+                range(len(resolved.instances)),
+                solvers,
+                benchmark.threads,
+                benchmark.seeds,
+                range(benchmark.repetitions),
+            ),
             start=1,
         )
     )

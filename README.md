@@ -41,22 +41,48 @@ miprism fetch miplib2017-v2 --no-local --download-to /data/miprism --confirm "$m
 
 ## 批量运行与恢复
 
-CLI 支持逗号分隔的求解器、线程数和 seed。使用 TOML 可为各求解器传递不同的原生参数。统一参数与原生参数有冲突时，预检会返回错误。gap 为相对比例，结果保留各求解器的原生语义。
+CLI 支持逗号分隔的求解器、线程数和 seed。用 `--repetitions N` 或 `benchmark.repetitions` 为每个组合安排 N 次独立运行，默认一次。使用 TOML 可为各求解器传递不同的原生参数。统一参数与原生参数有冲突时，预检会返回错误。gap 为相对比例，结果保留各求解器的原生语义。
+
+新实验默认保存在 `~/.miprism/runs/<实验 UUID>/`。保存位置按 `--runs-dir`、用户级默认目录、`$MIPRISM_HOME/runs`、内置默认位置的顺序选择。用户级设置保存在 `${XDG_CONFIG_HOME:-~/.config}/miprism/settings.toml`。
+
+```bash
+miprism run --set-default-runs-dir /data/miprism/runs
+miprism run --suite smoke --runs-dir /data/miprism/one-off
+```
 
 ```bash
 miprism plan examples/experiment.toml
-miprism run examples/experiment.toml --no-tui
+miprism_run_dir=$(miprism run examples/experiment.toml --no-tui)
+miprism runs --json
 miprism status "$miprism_run_dir"
 miprism resume "$miprism_run_dir" --no-tui
 miprism export "$miprism_run_dir" --format jsonl
+miprism export "$miprism_run_dir" --format csv --view primary
 miprism export "$miprism_run_dir" --format csv --all-attempts
 ```
 
-把 `miprism_run_dir` 设置为 `run` 打印的目录。实验目录包含解析后的 TOML、包含算例指纹的计划、环境快照和 SQLite。默认续跑待运行和中断任务，`--retry-failed` 可追加重试。导出默认每任务包含最近一次已提交尝试，`--all-attempts` 可查看尝试历史。
+实验目录中的 `state.sqlite` 保存完整计划、配置、算例指纹、每次执行会话的环境和所有尝试。默认续跑待运行和中断任务，`--retry-failed` 追加失败任务的重试。导出位于 `exports/`，可按最新尝试、首次尝试或完整历史读取。`status`、`resume`、`export` 和 `pack` 也接受实验 UUID 或唯一短前缀。v0.1 实验作为归档保存在原处，可使用原有导出或对应的旧版 CLI 查阅。
 
 默认求解器时限 60 秒。BenchExec 的墙钟时限默认多 30 秒，涵盖模型载入和结果写出，可通过 `--wall-limit` 覆盖。求解器正常返回时限是已完成的测评结果，外部墙钟超时或 cgroup OOM 记为失败。缺失的数据在 JSONL 中为 `null`，在 CSV 中为空。
 
 `--container` 启用 BenchExec namespaces，需要主机提供相应的命名空间和 overlay 支持。可以先用 `miprism doctor --container` 验证。网络许可证通常应使用默认的非容器执行模式。
+
+## 离线分享 MBP 1.0
+
+```bash
+miprism pack --latest
+miprism pack "$miprism_run_dir" --profile private --output ~/experiment.miprism.zip
+miprism inspect ~/experiment.miprism.zip
+miprism validate ~/experiment.miprism.zip --json
+```
+
+打包包含完整计划、已终结的所有尝试及其会话环境。默认写入实验的 `bundles/`，相同内容的快照使用相同的 Bundle ID。正在运行的实验可以先用 `Ctrl+C` 停止并保存，再打包。无终端时请指定实验或传 `--latest`。
+
+`public` 是默认配置，支持已登记的标准套件和 HiGHS、SCIP，应用公开参数白名单。可在首次公开打包时用 `--public-label` 写入公开名称。自定义算例和 Gurobi 结果使用 `private`，自定义算例在包内以内容哈希生成的名称标识。两种包都排除模型原文件、路径、日志和凭证。打包、查看和校验均在本机完成，在线发布等待网站 API 接入。
+
+交换模型与 [MBP 1.0 JSON Schema](src/miprism/protocol/schemas/1.0/mbp.schema.json) 随 wheel 分发。另有可用于校验器对接的[合成测试包](src/miprism/protocol/conformance/synthetic-private.miprism.zip)。
+
+网站接入可直接复用 `miprism.protocol.bundle.validate_bundle`。Bundle ID 是 `manifest.json` 规范字节的 SHA-256，ZIP 压缩方式和条目顺序可变。发布契约以 `POST /api/v1/bundles` 接收公开 ZIP，以 `Idempotency-Key` 传递 Bundle ID，再通过 `GET /api/v1/bundles/{bundle_id}` 查询回执。合成包用于验证交换格式，发布接口使用按账号隔离的本地模拟服务测试。
 
 ## 开发与验收
 

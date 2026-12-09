@@ -1,0 +1,1497 @@
+{
+  "$defs": {
+    "Actual": {
+      "additionalProperties": false,
+      "properties": {
+        "active_jobs_at_start": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Active Jobs At Start"
+        },
+        "adapter_version": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+          "title": "Adapter Version",
+          "type": "string"
+        },
+        "applied_parameters": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "maximum": 9007199254740991,
+                    "minimum": -9007199254740991,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "maxLength": 512,
+                    "type": "string"
+                  }
+                ]
+              },
+              "maxProperties": 512,
+              "propertyNames": {
+                "maxLength": 200,
+                "minLength": 1
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Applied Parameters"
+        },
+        "container": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Container"
+        },
+        "cpu_ids": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": "Cpu Ids",
+          "type": "array"
+        },
+        "cpu_time_limit_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cpu Time Limit S"
+        },
+        "memory_limit_bytes": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Memory Limit Bytes"
+        },
+        "model_loading": {
+          "enum": [
+            "direct",
+            "gzip",
+            "zip_staged",
+            "unknown"
+          ],
+          "title": "Model Loading",
+          "type": "string"
+        },
+        "numa_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Numa Ids"
+        },
+        "remote_solving": {
+          "enum": [
+            "local",
+            "remote",
+            "unknown"
+          ],
+          "title": "Remote Solving",
+          "type": "string"
+        },
+        "solver_version": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Solver Version"
+        },
+        "wall_limit_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Wall Limit S"
+        }
+      },
+      "required": [
+        "solver_version",
+        "adapter_version",
+        "applied_parameters",
+        "cpu_ids",
+        "numa_ids",
+        "active_jobs_at_start",
+        "container",
+        "memory_limit_bytes",
+        "wall_limit_s",
+        "cpu_time_limit_s",
+        "model_loading",
+        "remote_solving"
+      ],
+      "title": "Actual",
+      "type": "object"
+    },
+    "BenchmarkProtocol": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "digest"
+      ],
+      "title": "BenchmarkProtocol",
+      "type": "object"
+    },
+    "CatalogRef": {
+      "additionalProperties": false,
+      "properties": {
+        "entry_name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+          "title": "Entry Name",
+          "type": "string"
+        },
+        "manifest_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Manifest Digest",
+          "type": "string"
+        },
+        "suite_id": {
+          "pattern": "^[a-z][a-z0-9_-]{0,79}$",
+          "title": "Suite Id",
+          "type": "string"
+        },
+        "suite_version": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "title": "Suite Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "suite_id",
+        "suite_version",
+        "manifest_digest",
+        "entry_name"
+      ],
+      "title": "CatalogRef",
+      "type": "object"
+    },
+    "Configuration": {
+      "additionalProperties": false,
+      "properties": {
+        "config_id": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Config Id",
+          "type": "string"
+        },
+        "native_overrides": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "maximum": 9007199254740991,
+                "minimum": -9007199254740991,
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "maxLength": 512,
+                "type": "string"
+              }
+            ]
+          },
+          "maxProperties": 512,
+          "propertyNames": {
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "title": "Native Overrides",
+          "type": "object"
+        },
+        "request": {
+          "$ref": "#/$defs/Request"
+        },
+        "solver": {
+          "$ref": "#/$defs/Solver"
+        }
+      },
+      "required": [
+        "solver",
+        "request",
+        "native_overrides",
+        "config_id"
+      ],
+      "title": "Configuration",
+      "type": "object"
+    },
+    "Environment": {
+      "additionalProperties": false,
+      "properties": {
+        "architecture": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+          "title": "Architecture",
+          "type": "string"
+        },
+        "available_cpu_ids": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Available Cpu Ids",
+          "type": "array"
+        },
+        "available_numa_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Available Numa Ids"
+        },
+        "available_physical_cores": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "title": "Available Physical Cores",
+          "type": "integer"
+        },
+        "captured_at": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+          "title": "Captured At",
+          "type": "string"
+        },
+        "cgroup_cpu_quota_cores": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cgroup Cpu Quota Cores"
+        },
+        "cgroup_memory_limit_bytes": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cgroup Memory Limit Bytes"
+        },
+        "cgroup_memory_limit_kind": {
+          "enum": [
+            "finite",
+            "unlimited",
+            "unknown"
+          ],
+          "title": "Cgroup Memory Limit Kind",
+          "type": "string"
+        },
+        "cpu_model": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cpu Model"
+        },
+        "environment_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Environment Id",
+          "type": "string"
+        },
+        "execution_engine": {
+          "$ref": "#/$defs/Software"
+        },
+        "host_logical_cpus": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Host Logical Cpus"
+        },
+        "host_physical_cores": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Host Physical Cores"
+        },
+        "kernel": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Kernel"
+        },
+        "memory_available_bytes": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Memory Available Bytes"
+        },
+        "memory_total_bytes": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Memory Total Bytes"
+        },
+        "numa_nodes": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Numa Nodes"
+        },
+        "os": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+          "title": "Os",
+          "type": "string"
+        },
+        "python_version": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Python Version"
+        },
+        "runner": {
+          "$ref": "#/$defs/Software"
+        },
+        "sockets": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sockets"
+        },
+        "virtualization": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Virtualization"
+        }
+      },
+      "required": [
+        "environment_id",
+        "captured_at",
+        "os",
+        "architecture",
+        "kernel",
+        "cpu_model",
+        "host_physical_cores",
+        "host_logical_cpus",
+        "available_physical_cores",
+        "available_cpu_ids",
+        "sockets",
+        "numa_nodes",
+        "available_numa_ids",
+        "memory_total_bytes",
+        "memory_available_bytes",
+        "cgroup_memory_limit_bytes",
+        "cgroup_memory_limit_kind",
+        "cgroup_cpu_quota_cores",
+        "virtualization",
+        "runner",
+        "execution_engine",
+        "python_version"
+      ],
+      "title": "Environment",
+      "type": "object"
+    },
+    "Execution": {
+      "additionalProperties": false,
+      "properties": {
+        "error_code": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Error Code"
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Exit Code"
+        },
+        "exit_signal": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Exit Signal"
+        },
+        "outcome": {
+          "enum": [
+            "returned",
+            "wall_timeout",
+            "cpu_timeout",
+            "memory_limit",
+            "error",
+            "interrupted"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "phase": {
+          "enum": [
+            "setup",
+            "read_model",
+            "solve",
+            "finalize",
+            "unknown"
+          ],
+          "title": "Phase",
+          "type": "string"
+        },
+        "termination_reason": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Termination Reason"
+        }
+      },
+      "required": [
+        "outcome",
+        "termination_reason",
+        "exit_code",
+        "exit_signal",
+        "phase",
+        "error_code"
+      ],
+      "title": "Execution",
+      "type": "object"
+    },
+    "Experiment": {
+      "additionalProperties": false,
+      "properties": {
+        "created_at": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+          "title": "Created At",
+          "type": "string"
+        },
+        "experiment_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Experiment Id",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        },
+        "producer": {
+          "$ref": "#/$defs/Software"
+        },
+        "protocol_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BenchmarkProtocol"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "task_count": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Task Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "experiment_id",
+        "created_at",
+        "label",
+        "producer",
+        "protocol_ref",
+        "task_count"
+      ],
+      "title": "Experiment",
+      "type": "object"
+    },
+    "FileInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "bytes": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "records": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Records",
+          "type": "integer"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sha256",
+        "bytes",
+        "records"
+      ],
+      "title": "FileInfo",
+      "type": "object"
+    },
+    "Instance": {
+      "additionalProperties": false,
+      "properties": {
+        "catalog_refs": {
+          "items": {
+            "$ref": "#/$defs/CatalogRef"
+          },
+          "maxItems": 512,
+          "title": "Catalog Refs",
+          "type": "array"
+        },
+        "input_format": {
+          "const": "mps",
+          "title": "Input Format",
+          "type": "string"
+        },
+        "instance_id": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Instance Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+          "title": "Name",
+          "type": "string"
+        },
+        "uncompressed_bytes": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "title": "Uncompressed Bytes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "instance_id",
+        "name",
+        "input_format",
+        "uncompressed_bytes",
+        "catalog_refs"
+      ],
+      "title": "Instance",
+      "type": "object"
+    },
+    "Manifest": {
+      "additionalProperties": false,
+      "properties": {
+        "experiment_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Experiment Id",
+          "type": "string"
+        },
+        "files": {
+          "additionalProperties": {
+            "$ref": "#/$defs/FileInfo"
+          },
+          "maxProperties": 6,
+          "minProperties": 6,
+          "title": "Files",
+          "type": "object"
+        },
+        "format": {
+          "const": "miprism.bundle",
+          "title": "Format",
+          "type": "string"
+        },
+        "profile": {
+          "enum": [
+            "public",
+            "private"
+          ],
+          "title": "Profile",
+          "type": "string"
+        },
+        "protocol_version": {
+          "const": "1.0",
+          "title": "Protocol Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "protocol_version",
+        "profile",
+        "experiment_id",
+        "files"
+      ],
+      "title": "Manifest",
+      "type": "object"
+    },
+    "Measurement": {
+      "additionalProperties": false,
+      "properties": {
+        "cpu_time_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cpu Time S"
+        },
+        "peak_memory_bytes": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Peak Memory Bytes"
+        },
+        "wall_time_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Wall Time S"
+        }
+      },
+      "required": [
+        "wall_time_s",
+        "cpu_time_s",
+        "peak_memory_bytes"
+      ],
+      "title": "Measurement",
+      "type": "object"
+    },
+    "ModelObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "binary_variables": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Binary Variables"
+        },
+        "columns": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Columns"
+        },
+        "continuous_variables": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Continuous Variables"
+        },
+        "integer_variables": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Integer Variables"
+        },
+        "nonzeros": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Nonzeros"
+        },
+        "objective_sense": {
+          "enum": [
+            "minimize",
+            "maximize",
+            "unknown"
+          ],
+          "title": "Objective Sense",
+          "type": "string"
+        },
+        "rows": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rows"
+        },
+        "source": {
+          "pattern": "^solver_api:[a-z][a-z0-9_-]{0,79}$",
+          "title": "Source",
+          "type": "string"
+        },
+        "stage": {
+          "const": "loaded_pre_optimize",
+          "title": "Stage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "stage",
+        "rows",
+        "columns",
+        "nonzeros",
+        "binary_variables",
+        "integer_variables",
+        "continuous_variables",
+        "objective_sense"
+      ],
+      "title": "ModelObservation",
+      "type": "object"
+    },
+    "Number": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "finite",
+          "title": "Kind",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "value"
+      ],
+      "title": "Number",
+      "type": "object"
+    },
+    "Request": {
+      "additionalProperties": false,
+      "properties": {
+        "absolute_gap": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Absolute Gap"
+        },
+        "container": {
+          "title": "Container",
+          "type": "boolean"
+        },
+        "cpu_policy": {
+          "const": "physical",
+          "title": "Cpu Policy",
+          "type": "string"
+        },
+        "cpu_time_limit_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cpu Time Limit S"
+        },
+        "max_parallel_jobs": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "title": "Max Parallel Jobs",
+          "type": "integer"
+        },
+        "memory_limit_bytes": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "title": "Memory Limit Bytes",
+          "type": "integer"
+        },
+        "numa_policy": {
+          "enum": [
+            "local_preferred",
+            "unbound"
+          ],
+          "title": "Numa Policy",
+          "type": "string"
+        },
+        "relative_gap": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Relative Gap"
+        },
+        "seed": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Seed"
+        },
+        "solver_time_limit_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Solver Time Limit S"
+        },
+        "threads": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "title": "Threads",
+          "type": "integer"
+        },
+        "wall_limit_s": {
+          "exclusiveMinimum": 0,
+          "title": "Wall Limit S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "threads",
+        "seed",
+        "solver_time_limit_s",
+        "wall_limit_s",
+        "cpu_time_limit_s",
+        "memory_limit_bytes",
+        "relative_gap",
+        "absolute_gap",
+        "cpu_policy",
+        "numa_policy",
+        "container",
+        "max_parallel_jobs"
+      ],
+      "title": "Request",
+      "type": "object"
+    },
+    "Run": {
+      "additionalProperties": false,
+      "properties": {
+        "actual": {
+          "$ref": "#/$defs/Actual"
+        },
+        "attempt_no": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "title": "Attempt No",
+          "type": "integer"
+        },
+        "environment_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Environment Id",
+          "type": "string"
+        },
+        "execution": {
+          "$ref": "#/$defs/Execution"
+        },
+        "finalized_at": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+          "title": "Finalized At",
+          "type": "string"
+        },
+        "finished_at": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Finished At"
+        },
+        "measurement": {
+          "$ref": "#/$defs/Measurement"
+        },
+        "missing_reasons": {
+          "additionalProperties": {
+            "enum": [
+              "not_collected",
+              "not_supported",
+              "not_applicable",
+              "execution_aborted",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "maxProperties": 512,
+          "title": "Missing Reasons",
+          "type": "object"
+        },
+        "model_observation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelObservation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SolverResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "run_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "started_at": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+          "title": "Started At",
+          "type": "string"
+        },
+        "task_id": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "title": "Task Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "run_id",
+        "task_id",
+        "attempt_no",
+        "environment_id",
+        "started_at",
+        "finished_at",
+        "finalized_at",
+        "actual",
+        "execution",
+        "measurement",
+        "model_observation",
+        "result"
+      ],
+      "title": "Run",
+      "type": "object"
+    },
+    "Software": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "title": "Software",
+      "type": "object"
+    },
+    "Solver": {
+      "additionalProperties": false,
+      "properties": {
+        "build_id": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Build Id"
+        },
+        "name": {
+          "pattern": "^[a-z][a-z0-9_-]{0,79}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "build_id"
+      ],
+      "title": "Solver",
+      "type": "object"
+    },
+    "SolverResult": {
+      "additionalProperties": false,
+      "properties": {
+        "dual_bound": {
+          "discriminator": {
+            "mapping": {
+              "finite": "#/$defs/Number",
+              "neg_inf": "#/$defs/SpecialNumber",
+              "pos_inf": "#/$defs/SpecialNumber",
+              "unknown": "#/$defs/SpecialNumber"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Number"
+            },
+            {
+              "$ref": "#/$defs/SpecialNumber"
+            }
+          ],
+          "title": "Dual Bound"
+        },
+        "evidence": {
+          "const": "solver_reported",
+          "title": "Evidence",
+          "type": "string"
+        },
+        "has_incumbent": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Has Incumbent"
+        },
+        "native_relative_gap": {
+          "discriminator": {
+            "mapping": {
+              "finite": "#/$defs/Number",
+              "neg_inf": "#/$defs/SpecialNumber",
+              "pos_inf": "#/$defs/SpecialNumber",
+              "unknown": "#/$defs/SpecialNumber"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Number"
+            },
+            {
+              "$ref": "#/$defs/SpecialNumber"
+            }
+          ],
+          "title": "Native Relative Gap"
+        },
+        "native_status": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+          "title": "Native Status",
+          "type": "string"
+        },
+        "primal_bound": {
+          "discriminator": {
+            "mapping": {
+              "finite": "#/$defs/Number",
+              "neg_inf": "#/$defs/SpecialNumber",
+              "pos_inf": "#/$defs/SpecialNumber",
+              "unknown": "#/$defs/SpecialNumber"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Number"
+            },
+            {
+              "$ref": "#/$defs/SpecialNumber"
+            }
+          ],
+          "title": "Primal Bound"
+        },
+        "solver_runtime_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Solver Runtime S"
+        },
+        "status": {
+          "enum": [
+            "optimal",
+            "gap_limit",
+            "infeasible",
+            "unbounded",
+            "infeasible_or_unbounded",
+            "time_limit",
+            "node_limit",
+            "iteration_limit",
+            "solution_limit",
+            "objective_limit",
+            "memory_limit",
+            "interrupted",
+            "numerical_error",
+            "other_limit",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "native_status",
+        "solver_runtime_s",
+        "has_incumbent",
+        "primal_bound",
+        "dual_bound",
+        "native_relative_gap",
+        "evidence"
+      ],
+      "title": "SolverResult",
+      "type": "object"
+    },
+    "SpecialNumber": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "pos_inf",
+            "neg_inf",
+            "unknown"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "SpecialNumber",
+      "type": "object"
+    },
+    "Task": {
+      "additionalProperties": false,
+      "properties": {
+        "config_id": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Config Id",
+          "type": "string"
+        },
+        "instance_id": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Instance Id",
+          "type": "string"
+        },
+        "repetition": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "title": "Repetition",
+          "type": "integer"
+        },
+        "task_id": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "title": "Task Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "task_id",
+        "instance_id",
+        "config_id",
+        "repetition"
+      ],
+      "title": "Task",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Benchmark Bundle Protocol 1.0"
+}

@@ -23,7 +23,14 @@ from urllib.request import urlopen
 from pydantic import Field, field_validator
 
 from miprism.common import Cancelled, MiprismError, atomic_write, file_lock, json_text
-from miprism.config import InstanceConfig, Model, PositiveInt, SuiteName, format_bytes
+from miprism.config import (
+    InstanceConfig,
+    Model,
+    PositiveInt,
+    SuiteName,
+    format_bytes,
+    user_config_dir,
+)
 from miprism.verification import (
     Fingerprint,
     FingerprintKey,
@@ -125,8 +132,7 @@ def manifest_for(suite: SuiteName) -> Manifest:
 
 
 def registry_path() -> Path:
-    base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-    return base / "miprism" / "suites.json"
+    return user_config_dir() / "suites.json"
 
 
 def read_registry() -> dict:

@@ -1,4 +1,4 @@
-import hashlib
+import re
 import shutil
 import threading
 import time
@@ -9,41 +9,44 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
 
-from miprism.common import Cancelled, MiprismError, file_lock, json_text
-from miprism.engine import Engine, Running
+from miprism.common import Cancelled, MiprismError, file_lock
+from miprism.engine import Engine, Running, clean_abandoned, worker_artifact
 from miprism.executor import Measurement, RunSpec
-from miprism.hardware import Hardware
+from miprism.hardware import Hardware, get_hardware, resource_constraints
 from miprism.planner import Plan, Task, check_budget, validate_solvers
-from miprism.solvers import ModelInfo, NativeOutput
-from miprism.storage import (
-    State,
-    create_experiment,
-    open_state,
-    read_plan,
-    solver_counts,
+from miprism.protocol.models import (
+    ENGINE_REASONS,
+    EXTERNAL_OUTCOMES,
+    Actual,
+    Environment,
+    Execution,
+    Outcome,
+    Run,
+    timestamp,
 )
+from miprism.protocol.models import Measurement as ResourceMeasurement
+from miprism.solvers import ADAPTER_VERSION, NativeOutput
+from miprism.storage import Claim, State, new_experiment, open_state, read_plan, solver_counts
 from miprism.suites import reverify
+from miprism.worker import Observation
 
-UNKNOWN_MODEL = dict.fromkeys(ModelInfo.model_fields)
-UNKNOWN_NATIVE = dict.fromkeys(
-    (
-        "native_status",
-        "solver_runtime_s",
-        "has_solution",
-        "primal_bound",
-        "dual_bound",
-        "relative_gap",
-    )
-)
+WORKER_FOLDER = re.compile(r"task-([0-9a-f-]{36})-[a-z0-9_]+")
 
 
 @dataclass(frozen=True)
 class Active:
     task: Task
-    attempt: int
-    record: dict
+    claim: Claim
     runner: Running
+    spec: RunSpec
     started: float
+
+
+@dataclass(frozen=True)
+class Recent:
+    instance: str
+    solver: str
+    run: Run
 
 
 @dataclass(frozen=True)
@@ -52,7 +55,7 @@ class Progress:
     counts: dict[str, int]
     solver_counts: Counter
     active: tuple[dict, ...]
-    recent: tuple[dict, ...]
+    recent: tuple[Recent, ...]
     stopping: bool
 
     @property
@@ -69,140 +72,219 @@ class RunOutcome:
     path: Path
     counts: dict[str, int]
     stopped: bool
+    resource_changed: bool = False
 
     @property
     def code(self) -> int:
         return 130 if self.stopped else 1 if self.counts["failed"] else 0
 
 
-def environment_for(hardware: Hardware) -> dict:
-    environment = hardware.snapshot()
-    identity = hashlib.sha256(json_text(environment, compact=True).encode()).hexdigest()
-    return {"environment_id": identity, **environment}
-
-
-def record_for(
-    path: Path, plan: Plan, task: Task, environment_id: str, spec: RunSpec, parallel: int
-) -> dict:
-    instance = plan.instances[task.instance_index]
-    return {
-        "schema_version": 1,
-        "experiment_id": path.name,
-        "task_id": task.id,
-        "environment_id": environment_id,
-        "instance": {
-            "name": instance.name,
-            "sha256": instance.sha256,
-            "suite": plan.suite,
-            "suite_version": plan.suite_version,
-            "bytes": instance.bytes,
-            **UNKNOWN_MODEL,
-        },
-        "solver": {
-            "name": task.solver,
-            "version": plan.solvers[task.solver].version,
-            "parameters": task.parameters,
-            "threads": task.threads,
-            "seed": task.seed,
-        },
-        "execution": {
-            "engine": "benchexec",
-            "container": spec.container,
-            "cpu_ids": spec.cpus,
-            "numa_nodes": spec.numa,
-            "parallel_jobs": parallel,
-            "memory_limit_bytes": spec.memory,
-            "wall_limit_s": spec.wall_limit,
-            "solver_time_limit_s": plan.config.benchmark.time_limit,
-            **Measurement().model_dump(mode="json", exclude={"error"}),
-        },
-        "result": {
-            "execution_status": "running",
-            "solver_status": "unknown",
-            **UNKNOWN_NATIVE,
-            "error": None,
-        },
-    }
-
-
-def finish_record(
-    record: dict,
-    measurement: Measurement,
-    native: NativeOutput | None,
-    model: ModelInfo | None,
-    stopped: bool,
-) -> None:
-    record["execution"].update(measurement.model_dump(mode="json", exclude={"error"}))
-    if model is not None:
-        record["instance"].update(model.model_dump(mode="json"))
-        record["instance"]["statistics_source"] = record["solver"]["name"]
-    payload = native.data if native else None
-    if payload is not None:
-        record["result"].update(payload.model_dump(mode="json"))
-    if (
-        measurement.exit_code == 0
-        and not measurement.termination_reason
-        and not measurement.error
-        and payload is not None
+def read_worker(folder: Path) -> tuple[Observation, NativeOutput | None, str | None]:
+    problems = []
+    values = []
+    for file, model, default in (
+        ("observation.json", Observation, Observation()),
+        ("native.json", NativeOutput, None),
     ):
-        status = "completed"
-        error = None
-    elif stopped and measurement.termination_reason in {None, "killed"}:
-        status = "interrupted"
-        error = None
-        record["execution"]["termination_reason"] = "user_interrupt"
-    else:
-        status = "failed"
-        error = (
-            measurement.error
-            or (native.error if native else None)
-            or measurement.termination_reason
-            or f"Worker returned no result (exit={measurement.exit_code}, signal={measurement.exit_signal})"
+        path = worker_artifact(folder, file)
+        try:
+            values.append(
+                model.model_validate_json(path.read_bytes()) if path.is_file() else default
+            )
+        except (OSError, ValueError):
+            problems.append(f"Invalid Worker {file}")
+            values.append(default)
+    return values[0], values[1], "; ".join(problems) or None
+
+
+def final_record(
+    claim: Claim,
+    spec: RunSpec | None,
+    measurement: Measurement,
+    observation: Observation,
+    native: NativeOutput | None,
+    *,
+    interruption: str | None = None,
+    corrupt: str | None = None,
+) -> tuple[Run, str | None]:
+    reason = measurement.termination_reason
+    observed = observation.phase != "unknown"
+    applied = spec if observed or measurement.finished_at is not None else None
+    active_jobs = spec.active_jobs_at_start if spec and observed else None
+    numa_ids = None
+    if observed and spec:
+        numa_ids = (
+            []
+            if not spec.numa
+            else (list(observation.numa_ids) if observation.numa_ids is not None else None)
         )
-    record["result"].update(execution_status=status, error=error)
+    resource_mismatch = (
+        spec
+        and observed
+        and (
+            tuple(sorted(spec.cpus)) != observation.cpu_ids
+            or observation.memory_limit_bytes not in (None, spec.memory)
+            or bool(spec.numa)
+            and numa_ids is not None
+            and tuple(sorted(spec.numa)) != tuple(numa_ids)
+        )
+    )
+    result = native.data if native else None
+    outcome: Outcome = "error"
+    error = error_code = None
+    if interruption == "controller_exit":
+        outcome, error_code = "interrupted", interruption
+    elif reason in EXTERNAL_OUTCOMES:
+        outcome = EXTERNAL_OUTCOMES[reason]
+    elif (
+        measurement.exit_code == 0
+        and not (reason or measurement.error or corrupt)
+        and result is not None
+    ):
+        if resource_mismatch or interruption == "resource_changed":
+            error_code = "resource_changed"
+            error = "Observed resource constraints changed during this execution."
+        else:
+            outcome = "returned"
+    elif interruption and reason in (None, "killed"):
+        outcome, error_code = "interrupted", interruption
+    elif corrupt:
+        error_code, error = "worker_output_invalid", corrupt
+    elif native and native.error_code:
+        error_code, error = native.error_code, native.error
+    elif measurement.error:
+        error_code, error = "executor_error", measurement.error
+    else:
+        error_code, error = "worker_crash", "Worker exited without a complete result."
+    known_reason = reason if reason in ENGINE_REASONS else None
+    run = Run(
+        run_id=claim.run_id,
+        task_id=claim.task_id,
+        attempt_no=claim.attempt_no,
+        environment_id=claim.environment_id,
+        started_at=claim.started_at,
+        finished_at=measurement.finished_at,
+        finalized_at=timestamp(),
+        actual=Actual(
+            solver_version=observation.solver_version,
+            adapter_version=ADAPTER_VERSION,
+            applied_parameters=observation.applied_parameters,
+            cpu_ids=list(observation.cpu_ids),
+            numa_ids=numa_ids,
+            active_jobs_at_start=active_jobs,
+            container=applied.container if applied else None,
+            memory_limit_bytes=observation.memory_limit_bytes or None,
+            wall_limit_s=applied.wall_limit if applied else None,
+            cpu_time_limit_s=None,
+            model_loading=observation.model_loading,
+            remote_solving=observation.remote_solving,
+        ),
+        execution=Execution(
+            outcome=outcome,
+            termination_reason=known_reason,
+            exit_code=measurement.exit_code,
+            exit_signal=measurement.exit_signal,
+            phase=observation.phase,
+            error_code=error_code,
+        ),
+        measurement=ResourceMeasurement(
+            wall_time_s=measurement.wall_time_s,
+            cpu_time_s=measurement.cpu_time_s,
+            peak_memory_bytes=measurement.peak_memory_bytes,
+        ),
+        model_observation=observation.model,
+        result=result,
+    )
+    return run, error
 
 
-def finish_active(state: State, active: Active) -> None:
+def finish_active(state: State, active: Active, resource_changed: bool) -> Run:
     runner = active.runner
-    model_path = runner.result_file("model.json")
-    native_path = runner.result_file("native.json")
-    model = None
-    native = None
     try:
         measurement = runner.result()
     except (OSError, ValueError) as exc:
         measurement = Measurement(error=f"Invalid Executor result: {exc}")
-    try:
-        if model_path.is_file():
-            model = ModelInfo.model_validate_json(model_path.read_bytes())
-        if native_path.is_file():
-            native = NativeOutput.model_validate_json(native_path.read_bytes())
-    except (OSError, ValueError) as exc:
-        measurement = measurement.model_copy(update={"error": f"Invalid Worker result: {exc}"})
-    finish_record(active.record, measurement, native, model, runner.stop_requested)
-    state.finish(active.task.id, active.attempt, active.record)
+    observation, native, corrupt = read_worker(runner.path)
+    interruption = (
+        "resource_changed"
+        if resource_changed
+        else "user_interrupt"
+        if runner.stop_requested
+        else None
+    )
+    run, diagnostic = final_record(
+        active.claim,
+        active.spec,
+        measurement,
+        observation,
+        native,
+        interruption=interruption,
+        corrupt=corrupt,
+    )
+    state.finish(run, diagnostic)
+    return run
 
 
-def make_progress(
-    path: Path,
-    state: State,
-    active: dict[int, Active],
-    outcomes: Counter,
-    recent: deque,
-    stop: threading.Event,
-) -> Progress:
+def recover_existing(path: Path, state: State) -> None:
+    root = path / ".workers"
+    claims = {claim.run_id: claim for claim in state.unfinalized()}
+    recoveries = {}
+    residue = []
+    for folder in root.iterdir():
+        match = WORKER_FOLDER.fullmatch(folder.name)
+        if not match or not folder.is_dir() or folder.is_symlink():
+            continue
+        identity = match[1]
+        clean_abandoned(folder, identity)
+        residue.append(folder)
+        if claim := claims.get(identity):
+            observation, native, _ = read_worker(folder)
+            try:
+                spec = RunSpec.model_validate_json((folder / "spec.json").read_bytes())
+            except (OSError, ValueError):
+                spec = None
+            try:
+                measurement = Measurement.model_validate_json(
+                    (folder / "measurements.json").read_bytes()
+                )
+            except (OSError, ValueError):
+                measurement = Measurement()
+            recoveries[identity] = final_record(
+                claim,
+                spec,
+                measurement,
+                observation,
+                native,
+                interruption="controller_exit",
+            )[0]
+    for identity, claim in claims.items():
+        if identity not in recoveries:
+            recoveries[identity] = final_record(
+                claim,
+                None,
+                Measurement(),
+                Observation(),
+                None,
+                interruption="controller_exit",
+            )[0]
+    state.recover(list(recoveries.values()))
+    for folder in residue:
+        shutil.rmtree(folder)
+
+
+def make_progress(path, plan, state, active, outcomes, recent, stop) -> Progress:
     return Progress(
         path,
         state.counts(),
         outcomes.copy(),
         tuple(
             {
-                "instance": run.record["instance"]["name"],
-                "solver": run.task.solver,
-                "cpu_ids": run.record["execution"]["cpu_ids"],
-                "elapsed": time.monotonic() - run.started,
+                "instance": plan.instances[item.task.instance_index].name,
+                "solver": item.task.solver,
+                "cpu_ids": item.spec.cpus,
+                "elapsed": time.monotonic() - item.started,
             }
-            for run in active.values()
+            for item in active.values()
         ),
         tuple(recent),
         stop.is_set(),
@@ -214,7 +296,7 @@ def schedule(
     plan: Plan,
     hardware: Hardware,
     engine: Engine,
-    environment: dict,
+    environment: Environment,
     stop: threading.Event,
     update: Callable[[Progress], None] = lambda _: None,
     *,
@@ -225,55 +307,64 @@ def schedule(
         file_lock(path / ".run.lock", blocking=False) if lease is None else nullcontext(lease)
     )
     with lock_context as lock, open_state(path) as state:
-        # Any executor that inherited the previous controller's lease has exited.
-        state.recover()
-        with state.connection:
-            state.add_environment(environment)
-        previous = state.records()
-        latest = {record["task_id"]: record for record in previous}
-        outcomes = solver_counts(previous)
-        recent = deque(sorted(previous, key=lambda item: item["finished_at"])[-10:], maxlen=10)
         ids = state.pending(retry_failed)
         pending = deque(task for task in plan.tasks if task.id in ids)
+        if pending and not stop.is_set():
+            state.add_environment(environment)
+        previous = state.records()
+        latest = {record.task_id: record for record in previous}
+        outcomes = solver_counts(previous)
+
+        def recent_row(run: Run) -> Recent:
+            task = plan.tasks[run.task_id - 1]
+            return Recent(plan.instances[task.instance_index].name, task.solver, run)
+
+        recent = deque(
+            map(recent_row, sorted(previous, key=lambda item: item.finalized_at)[-10:]), maxlen=10
+        )
         active: dict[int, Active] = {}
         benchmark = plan.config.benchmark
-        memory_slots = hardware.memory_budget // benchmark.memory_bytes
-        slots = min(plan.config.execution.jobs, memory_slots)
+        slots = min(plan.config.execution.jobs, hardware.memory_budget // benchmark.memory_bytes)
         cpu_ids = {cpu.id for cpu in hardware.physical}
         workdir = path / ".workers"
-        for residue in workdir.glob("task-*"):
-            if residue.is_dir() and not residue.is_symlink():
-                shutil.rmtree(residue)
 
-        def committed(record: dict) -> None:
-            old = latest.get(record["task_id"])
-            if old and old["result"]["execution_status"] == "completed":
-                outcomes[old["result"]["solver_status"]] -= 1
-            if record["result"]["execution_status"] == "completed":
-                outcomes[record["result"]["solver_status"]] += 1
-            latest[record["task_id"]] = record
-            recent.append(record)
+        def committed(run: Run) -> None:
+            old = latest.get(run.task_id)
+            if old and old.execution.outcome == "returned" and old.result:
+                outcomes[old.result.status] -= 1
+            if run.execution.outcome == "returned" and run.result:
+                outcomes[run.result.status] += 1
+            latest[run.task_id] = run
+            recent.append(recent_row(run))
 
         last_update = 0.0
+        resource_changed = False
         try:
             while pending or active:
+                if not stop.is_set() and hardware.constraints is not None:
+                    try:
+                        resource_changed = resource_constraints() != hardware.constraints
+                    except (OSError, MiprismError):
+                        resource_changed = True
+                    if resource_changed:
+                        stop.set()
                 if stop.is_set():
                     for item in active.values():
                         if item.runner.process.poll() is None:
                             item.runner.stop()
                 for task_id, item in tuple(active.items()):
                     if item.runner.process.poll() is not None:
+                        persisted = False
                         try:
-                            finish_active(state, item)
-                            committed(item.record)
+                            run = finish_active(state, item, resource_changed)
+                            persisted = True
+                            committed(run)
                         finally:
-                            item.runner.close()
                             del active[task_id]
+                            item.runner.close(preserve=not persisted)
                 if stop.is_set() and not active:
                     break
-                free = cpu_ids.difference(
-                    cpu for item in active.values() for cpu in item.record["execution"]["cpu_ids"]
-                )
+                free = cpu_ids.difference(cpu for item in active.values() for cpu in item.spec.cpus)
                 while pending and len(active) < slots and not stop.is_set():
                     task = pending[0]
                     cpus, nodes = hardware.select(free, task.threads)
@@ -286,23 +377,26 @@ def schedule(
                         memory=benchmark.memory_bytes,
                         wall_limit=benchmark.wall_seconds,
                         container=plan.config.execution.container,
+                        active_jobs_at_start=1
+                        + sum(item.runner.process.poll() is None for item in active.values()),
                     )
-                    record = record_for(
-                        path, plan, task, environment["environment_id"], spec, len(active) + 1
-                    )
-                    attempt = state.claim(task.id, record)
+                    claim = state.claim(task.id, environment.environment_id)
                     try:
-                        runner = engine.launch(workdir, spec, plan.job(task), lock.fileno())
+                        runner = engine.launch(
+                            workdir, spec, plan.job(task), lock.fileno(), run_id=claim.run_id
+                        )
                     except (OSError, MiprismError) as exc:
-                        finish_record(record, Measurement(error=str(exc)), None, None, False)
-                        state.finish(task.id, attempt, record)
-                        committed(record)
+                        run, diagnostic = final_record(
+                            claim, spec, Measurement(error=str(exc)), Observation(), None
+                        )
+                        state.finish(run, diagnostic)
+                        committed(run)
                     else:
-                        active[task.id] = Active(task, attempt, record, runner, time.monotonic())
+                        active[task.id] = Active(task, claim, runner, spec, time.monotonic())
                         free.difference_update(cpus)
                 now = time.monotonic()
                 if now - last_update >= 0.25:
-                    update(make_progress(path, state, active, outcomes, recent, stop))
+                    update(make_progress(path, plan, state, active, outcomes, recent, stop))
                     last_update = now
                 if active:
                     time.sleep(0.05)
@@ -314,10 +408,10 @@ def schedule(
             for item in active.values():
                 item.runner.stop()
             for item in active.values():
-                item.runner.close()
-        progress = make_progress(path, state, active, outcomes, recent, stop)
+                item.runner.close(preserve=True)
+        progress = make_progress(path, plan, state, active, outcomes, recent, stop)
         update(progress)
-        return RunOutcome(path, progress.counts, progress.stopping)
+        return RunOutcome(path, progress.counts, progress.stopping, resource_changed)
 
 
 def run_new(
@@ -332,9 +426,11 @@ def run_new(
     engine.verify(hardware, container=plan.config.execution.container)
     if stop.is_set():
         raise Cancelled("Run cancelled before starting")
-    environment = environment_for(hardware)
-    path = create_experiment(root, plan, environment)
-    return schedule(path, plan, hardware, engine, environment, stop, update)
+    hardware = get_hardware()
+    check_budget(plan.config, hardware)
+    environment = hardware.environment()
+    with new_experiment(root, plan) as (path, lease):
+        return schedule(path, plan, hardware, engine, environment, stop, update, lease=lease)
 
 
 def resume(
@@ -349,7 +445,7 @@ def resume(
     plan = read_plan(path)
     with file_lock(path / ".run.lock", blocking=False) as lease:
         with open_state(path) as state:
-            state.recover()
+            recover_existing(path, state)
             if not state.pending(retry_failed):
                 counts = state.counts()
                 update(
@@ -367,12 +463,14 @@ def resume(
                 raise MiprismError(f"Resume requires {name} {expected}; found {solver.version}")
         engine = Engine()
         engine.verify(hardware, container=plan.config.execution.container)
+        hardware = get_hardware()
+        check_budget(plan.config, hardware)
         return schedule(
             path,
             plan,
             hardware,
             engine,
-            environment_for(hardware),
+            hardware.environment(),
             stop,
             update,
             retry_failed=retry_failed,

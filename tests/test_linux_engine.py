@@ -12,7 +12,9 @@ import pytest
 
 from miprism.engine import SELF_TEST_MEMORY, Engine, clean_cgroup
 from miprism.executor import RunSpec
+from miprism.experiments import folders, pack_experiment
 from miprism.hardware import get_hardware, read
+from miprism.protocol.bundle import validate_bundle
 from miprism.storage import open_state
 from miprism.worker import SelfTest
 
@@ -106,13 +108,13 @@ def test_sigkill_keeps_committed_results_and_can_resume(engine, tmp_path):
         "--no-tui",
     ) as (process, scope):
         for _ in range(200):
-            directories = list(Path(tmp_path).glob("*-smoke-*"))
+            directories = folders(Path(tmp_path))
             if directories:
                 path = directories[0]
                 with open_state(path, writable=False) as state:
                     counts = state.counts()
                     if counts["completed"] and counts["running"]:
-                        committed = {row["run_id"] for row in state.records()}
+                        committed = {row.run_id for row in state.records()}
                         break
             if process.poll() is not None:
                 pytest.fail(process.communicate()[0])
@@ -135,5 +137,10 @@ def test_sigkill_keeps_committed_results_and_can_resume(engine, tmp_path):
         assert state.counts()["completed"] == count
         assert len(state.records()) == count
         attempts = state.records(all_attempts=True)
-        assert committed <= {row["run_id"] for row in attempts}
-        assert any(row["execution"]["termination_reason"] == "controller_exit" for row in attempts)
+        assert committed <= {row.run_id for row in attempts}
+        assert any(row.execution.error_code == "controller_exit" for row in attempts)
+    archive, identity = pack_experiment(path)
+    bundle = validate_bundle(archive)
+    assert bundle.bundle_id == identity
+    assert len(bundle.snapshot.environments) == 2
+    assert len(bundle.snapshot.runs) > count

@@ -12,6 +12,7 @@ license = "Apache-2.0"
 dependencies = [
   "benchexec==3.38; sys_platform == 'linux' and platform_machine == 'x86_64'",
   "pydantic>=2.10,<3",
+  "rfc8785==0.1.4",
   "textual>=3,<9",
   "tomli-w>=1.2,<2",
   "typer>=0.15,<1",

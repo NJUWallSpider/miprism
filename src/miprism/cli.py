@@ -27,15 +27,20 @@ from miprism.config import (
     format_bytes,
     native_options,
     read_config,
+    resolve_runs_dir,
+    save_default_runs_dir,
     values_from_csv,
 )
 from miprism.delegation import SYSTEMCTL, systemd_setup_command, user_manager_needs_refresh
 from miprism.engine import Engine
+from miprism.experiments import experiment_path, experiments, explicit_path, pack_experiment
 from miprism.hardware import Hardware, get_hardware
 from miprism.planner import Plan, available_solvers, create_plan
+from miprism.protocol.bundle import BundleError, validate_bundle
+from miprism.protocol.models import Profile
 from miprism.scheduler import Progress, RunOutcome, run_new
 from miprism.scheduler import resume as resume_experiment
-from miprism.storage import export_results, open_state, solver_counts
+from miprism.storage import View, export_results, open_state, solver_counts
 from miprism.suites import (
     SUITES,
     download,
@@ -122,7 +127,8 @@ class TextProgress:
 
 def finish(outcome: RunOutcome) -> None:
     if outcome.stopped:
-        typer.echo("Stopped. The experiment can be resumed.", err=True)
+        message = "Execution resources changed." if outcome.resource_changed else "Stopped."
+        typer.echo(f"{message} The experiment can be resumed.", err=True)
     typer.echo(str(outcome.path))
     if outcome.code:
         raise typer.Exit(outcome.code)
@@ -316,6 +322,7 @@ def run(
     solver: Annotated[str | None, typer.Option(help="Comma-separated solver names")] = None,
     threads: Annotated[str | None, typer.Option(help="Comma-separated thread counts")] = None,
     seed: Annotated[str | None, typer.Option(help="Comma-separated random seeds")] = None,
+    repetitions: Annotated[int | None, typer.Option(help="Independent repeats per plan combination")] = None,
     time_limit: Annotated[int | None, typer.Option(help="Solver time limit in seconds")] = None,
     wall_limit: Annotated[
         int | None, typer.Option(help="BenchExec wall time limit in seconds")
@@ -328,7 +335,12 @@ def run(
     ] = None,
     container: Annotated[bool | None, typer.Option("--container/--no-container")] = None,
     name: Annotated[str | None, typer.Option(help="Experiment name")] = None,
-    runs_dir: Annotated[Path, typer.Option(help="Parent directory for new runs")] = Path("runs"),
+    runs_dir: Annotated[
+        Path | None, typer.Option(help="Result directory for this run only")
+    ] = None,
+    set_default_runs_dir: Annotated[
+        Path | None, typer.Option(help="Save a default result directory and exit")
+    ] = None,
     no_tui: Annotated[bool, typer.Option("--no-tui")] = False,
 ) -> None:
     """Start a benchmark with a TUI, a TOML file or explicit flags."""
@@ -339,6 +351,7 @@ def run(
         solver,
         threads,
         seed,
+        repetitions,
         time_limit,
         wall_limit,
         memory_limit,
@@ -348,8 +361,15 @@ def run(
         container,
         name,
     )
-    tui = use_tui(no_tui)
     with errors():
+        if set_default_runs_dir is not None:
+            if any(value is not None for value in (experiment, runs_dir, *settings)):
+                raise MiprismError("Use --set-default-runs-dir without experiment arguments.")
+            destination = save_default_runs_dir(set_default_runs_dir)
+            typer.echo(f"Default runs directory saved: {destination}")
+            return
+        runs_dir = resolve_runs_dir(runs_dir)
+        tui = use_tui(no_tui)
         hardware = get_hardware()
         if experiment is not None:
             if any(value is not None for value in settings):
@@ -380,6 +400,7 @@ def run(
             benchmark_options = {
                 "threads": values_from_csv(threads) if threads else None,
                 "seeds": values_from_csv(seed) if seed else None,
+                "repetitions": repetitions,
                 "time_limit": time_limit,
                 "wall_limit": wall_limit,
                 "memory_limit": memory_limit,
@@ -422,23 +443,32 @@ def start_runtime(tui: bool, plan: Plan, hardware, runs_dir: Path) -> None:
 
 
 @app.command()
-def status(directory: Annotated[Path, typer.Argument(help="Experiment directory")]) -> None:
+def status(
+    experiment: Annotated[str, typer.Argument(help="Experiment ID, short prefix or directory")],
+    runs_dir: Annotated[Path | None, typer.Option(help="Search a different run repository")] = None,
+) -> None:
     """Read the committed experiment state."""
-    with errors(), open_state(directory, writable=False) as state:
-        typer.echo(
-            json_text({"tasks": state.counts(), "solver_results": solver_counts(state.records())}),
-            nl=False,
-        )
+    with errors(), open_state(locate_experiment(experiment, runs_dir), writable=False) as state:
+        state.connection.execute("BEGIN")
+        name, identity = state.experiment()
+        typer.echo(json_text({
+            "experiment_id": identity.experiment_id, "name": name, "created_at": identity.created_at,
+            "tasks": state.counts(), "solver_results": solver_counts(state.records()),
+        }), nl=False)
 
 
 @app.command()
 def resume(
-    directory: Annotated[Path, typer.Argument(help="Experiment directory")],
+    experiment: Annotated[str, typer.Argument(help="Experiment ID, short prefix or directory")],
     retry_failed: Annotated[bool, typer.Option("--retry-failed")] = False,
     no_tui: Annotated[bool, typer.Option("--no-tui")] = False,
+    runs_dir: Annotated[Path | None, typer.Option(help="Search a different run repository")] = None,
 ) -> None:
     """Resume unfinished tasks and optionally retry failed tasks."""
     with errors():
+        directory = locate_experiment(experiment, runs_dir)
+        with open_state(directory, writable=False):
+            pass
         hardware = get_hardware()
 
         def action(stop, update):
@@ -458,15 +488,140 @@ def resume(
 
 @app.command("export")
 def export(
-    directory: Annotated[Path, typer.Argument(help="Experiment directory")],
+    experiment: Annotated[str, typer.Argument(help="Experiment ID, short prefix or directory")],
     format: Annotated[str, typer.Option("--format", help="csv or jsonl")] = "csv",
     all_attempts: Annotated[bool, typer.Option("--all-attempts")] = False,
+    view: Annotated[str, typer.Option(help="latest, primary or all attempts")] = "latest",
+    runs_dir: Annotated[Path | None, typer.Option(help="Search a different run repository")] = None,
 ) -> None:
     """Export committed results from SQLite."""
     with errors():
         if format not in {"csv", "jsonl"}:
             raise MiprismError("--format must be csv or jsonl")
+        if view not in {"latest", "primary", "all"} or (all_attempts and view == "primary"):
+            raise MiprismError("Choose a view of latest, primary or all; --all-attempts conflicts with primary.")
         target, count = export_results(
-            directory.expanduser().resolve(), format, all_attempts=all_attempts
+            locate_experiment(experiment, runs_dir), format, all_attempts=all_attempts, view=cast(View, view)
         )
         typer.echo(f"{target} · {count} records")
+
+
+def locate_experiment(reference: str, root: Path | None) -> Path:
+    path = explicit_path(reference)
+    return path if path is not None else experiment_path(resolve_runs_dir(root), reference)
+
+
+@app.command()
+def runs(
+    as_json: Annotated[bool, typer.Option("--json", help="Print machine-readable JSON")] = False,
+    no_tui: Annotated[bool, typer.Option("--no-tui")] = False,
+    runs_dir: Annotated[Path | None, typer.Option(help="Search a different run repository")] = None,
+) -> None:
+    """List experiments in the local run repository."""
+    with errors():
+        root = resolve_runs_dir(runs_dir)
+        entries = experiments(root)
+        if as_json:
+            typer.echo(json_text([
+                {"experiment_id": row.experiment_id, "name": row.name, "created_at": row.created_at,
+                 "path": str(row.path), "tasks": row.tasks, "publication": row.publication}
+                for row in entries
+            ]), nl=False)
+        elif entries and use_tui(no_tui):
+            from miprism.ui import ExperimentsApp
+
+            ExperimentsApp(entries).run()
+        elif entries:
+            for row in entries:
+                done = row.tasks["completed"] + row.tasks["failed"]
+                typer.echo(f"{row.experiment_id}  {done}/{sum(row.tasks.values())}  {row.publication}  {row.name}")
+        else:
+            typer.echo(f"No MBP experiments in {root}")
+
+
+@app.command()
+def pack(
+    experiment: Annotated[str | None, typer.Argument(help="Experiment ID, short prefix or directory")] = None,
+    latest: Annotated[bool, typer.Option("--latest", help="Select the most recently created experiment")] = False,
+    profile: Annotated[str, typer.Option(help="public or private")] = "public",
+    output: Annotated[Path | None, typer.Option(help="Output ZIP path")] = None,
+    public_label: Annotated[str | None, typer.Option(help="Explicit label to include in the public plan")] = None,
+    no_tui: Annotated[bool, typer.Option("--no-tui")] = False,
+    runs_dir: Annotated[Path | None, typer.Option(help="Search a different run repository")] = None,
+) -> None:
+    """Create a cumulative MBP snapshot offline."""
+    with errors():
+        if experiment is not None and latest:
+            raise MiprismError("Choose an experiment or --latest.")
+        if profile not in {"public", "private"}:
+            raise MiprismError("--profile must be public or private")
+        if experiment is not None:
+            folder = locate_experiment(experiment, runs_dir)
+        elif latest or use_tui(no_tui):
+            entries = experiments(resolve_runs_dir(runs_dir))
+            if not entries:
+                raise MiprismError("There are no MBP experiments in the selected run repository.")
+            if latest:
+                folder = entries[0].path
+            else:
+                from miprism.ui import ExperimentsApp
+
+                folder = ExperimentsApp(entries, select=True).run()
+                if folder is None:
+                    raise Cancelled("Selection cancelled")
+        else:
+            raise MiprismError("Specify an experiment ID, directory or --latest.")
+        try:
+            target, identity = pack_experiment(
+                folder, profile=cast(Profile, profile), output=output, public_label=public_label,
+            )
+        except BundleError as exc:
+            raise MiprismError(str(exc)) from None
+        typer.echo(f"{target}\n{identity}")
+
+
+def load_bundle(file: Path, as_json: bool):
+    try:
+        return validate_bundle(file.expanduser())
+    except BundleError as exc:
+        if as_json:
+            typer.echo(json_text({"valid": False, "errors": [exc.detail]}), nl=False)
+        else:
+            typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from None
+
+
+@app.command()
+def inspect(
+    file: Annotated[Path, typer.Argument(help="MBP bundle ZIP")],
+    as_json: Annotated[bool, typer.Option("--json", help="Print machine-readable JSON")] = False,
+) -> None:
+    """Inspect a validated bundle and its coverage offline."""
+    bundle = load_bundle(file, as_json)
+    summary = bundle.summary()
+    if as_json:
+        typer.echo(json_text(summary), nl=False)
+        return
+    experiment = bundle.snapshot.experiment
+    typer.echo(f"{bundle.bundle_id} · MBP {bundle.manifest.protocol_version} · {bundle.manifest.profile}")
+    typer.echo(f"{experiment.label or experiment.experiment_id} · {experiment.producer.name} {experiment.producer.version}")
+    typer.echo(
+        f"{summary['attempted_tasks']}/{summary['planned_tasks']} tasks attempted · "
+        f"{summary['attempts']} attempts · {summary['environments']} environments"
+    )
+    for key, label in (("outcomes", "All attempts"), ("primary_outcomes", "First attempts"), ("latest_outcomes", "Latest attempts")):
+        counts = ", ".join(f"{outcome} {count}" for outcome, count in sorted(summary[key].items()))
+        typer.echo(f"{label} · {counts or 'none'}")
+
+
+@app.command()
+def validate(
+    file: Annotated[Path, typer.Argument(help="MBP bundle ZIP")],
+    as_json: Annotated[bool, typer.Option("--json", help="Print machine-readable results and errors")] = False,
+) -> None:
+    """Validate MBP encoding, policy and references offline."""
+    bundle = load_bundle(file, as_json)
+    if as_json:
+        typer.echo(json_text({"valid": True, "bundle_id": bundle.bundle_id, "profile": bundle.manifest.profile}), nl=False)
+    else:
+        typer.echo(f"Valid MBP {bundle.manifest.protocol_version} {bundle.manifest.profile} bundle · {bundle.bundle_id}")

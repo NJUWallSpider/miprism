@@ -41,7 +41,7 @@ def test_configuration_preview_transitions_to_live_dashboard(hardware, tmp_path,
     def action(plan, hardware, root, stop, update):
         started.append(plan)
         active = {"instance": "binary-choice", "solver": "highs", "cpu_ids": (0,), "elapsed": 0}
-        counts = {"pending": 4, "running": 1, "completed": 0, "failed": 0, "interrupted": 0}
+        counts = {"pending": 9, "running": 1, "completed": 0, "failed": 0, "interrupted": 0}
         update(Progress(root, counts, Counter(), (active,), (), False))
         assert stop.wait(5)
         return RunOutcome(root, counts | {"running": 0, "interrupted": 1}, True)
@@ -53,19 +53,21 @@ def test_configuration_preview_transitions_to_live_dashboard(hardware, tmp_path,
         async with app.run_test(size=(95, 38)) as pilot:
             await app.workers.wait_for_complete()
             assert app.screen.query_one("#solvers", SelectionList).selected == ["highs"]
+            app.screen.query_one("#repetitions", Input).value = "2"
             app.screen.query_one("#continue", Button).focus()
             await pilot.press("enter")
             await app.workers.wait_for_complete()
             assert isinstance(app.screen, ui.PlanScreen)
             assert "--memory-limit 4GiB" in app.screen.command
+            assert "--repetitions 2" in app.screen.command
             app.screen.query_one("#start", Button).focus()
             await pilot.press("enter")
             await pilot.pause()
             assert isinstance(app.screen, ui.RuntimeScreen)
-            assert app.screen.query_one("#progress", ProgressBar).total == 5
+            assert app.screen.query_one("#progress", ProgressBar).total == 10
             await pilot.press("ctrl+c")
             await pilot.pause()
         assert app.return_value.stopped
-        assert len(started[0].tasks) == 5
+        assert len(started[0].tasks) == 10
 
     asyncio.run(flow())

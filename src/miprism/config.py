@@ -1,4 +1,5 @@
 import math
+import os
 import re
 import shlex
 import tomllib
@@ -8,7 +9,9 @@ from typing import Annotated, Literal
 import tomli_w
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-from miprism.common import MiprismError
+from miprism.common import MiprismError, atomic_write, file_lock
+from miprism.protocol.models import MAX_TASKS, SAFE_INT
+from miprism.protocol.policy import SENSITIVE_NAME
 
 SolverName = Literal["highs", "gurobi", "scip"]
 SolverValue = bool | int | float | str
@@ -19,6 +22,61 @@ Seed = Annotated[int, Field(ge=0)]
 DEFAULT_TIME = 60
 DEFAULT_MEMORY = "4GiB"
 DEFAULT_GAP = 0.0001
+
+
+def user_config_dir() -> Path:
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "miprism"
+
+
+def _read_settings(path: Path) -> dict:
+    try:
+        with path.open("rb") as handle:
+            return tomllib.load(handle)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:
+        raise MiprismError(f"Cannot read settings at {path}: {exc}") from exc
+
+
+def _absolute_runs_dir(path: Path, *, relative_to: Path | None = None) -> Path:
+    try:
+        expanded = path.expanduser()
+        resolved = (relative_to / expanded if relative_to is not None else expanded).resolve()
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise MiprismError(f"Invalid runs directory {path}: {exc}") from exc
+    if resolved.exists() and not resolved.is_dir():
+        raise MiprismError(f"Runs directory is not a directory: {resolved}")
+    return resolved
+
+
+def resolve_runs_dir(override: Path | None = None) -> Path:
+    if override is not None:
+        return _absolute_runs_dir(override)
+    settings_path = user_config_dir() / "settings.toml"
+    value = _read_settings(settings_path).get("runs_dir")
+    if value is None:
+        home = os.environ.get("MIPRISM_HOME")
+        if home:
+            path = Path(home).expanduser()
+            if not path.is_absolute():
+                raise MiprismError("MIPRISM_HOME must be an absolute directory")
+        else:
+            path = Path.home() / ".miprism"
+        return _absolute_runs_dir(path / "runs")
+    if not isinstance(value, str) or not value.strip():
+        raise MiprismError(f"runs_dir must be a nonempty path in {settings_path}")
+    return _absolute_runs_dir(Path(value), relative_to=settings_path.parent)
+
+
+def save_default_runs_dir(path: Path) -> Path:
+    resolved = _absolute_runs_dir(path)
+    settings_path = user_config_dir() / "settings.toml"
+    settings_path.parent.mkdir(parents=True, exist_ok=True)
+    with file_lock(settings_path.with_suffix(".lock")):
+        settings = _read_settings(settings_path)
+        settings["runs_dir"] = str(resolved)
+        atomic_write(settings_path, tomli_w.dumps(settings))
+    return resolved
 
 
 class Model(BaseModel):
@@ -60,6 +118,7 @@ class BenchmarkConfig(Model):
     wall_limit: PositiveInt | None = None
     memory_limit: str = DEFAULT_MEMORY
     relative_gap: float = Field(default=DEFAULT_GAP, ge=0, le=1)
+    repetitions: int = Field(default=1, ge=1, le=MAX_TASKS)
 
     @field_validator("threads", "seeds")
     @classmethod
@@ -98,8 +157,12 @@ class SolverConfig(Model):
     @classmethod
     def valid_parameters(cls, values: dict[str, SolverValue]) -> dict[str, SolverValue]:
         for key, value in values.items():
-            if not key.strip() or isinstance(value, float) and not math.isfinite(value):
-                raise ValueError(f"invalid solver parameter {key!r}")
+            if not key.strip() or SENSITIVE_NAME.search(key):
+                raise ValueError("empty and credential-related solver parameters are invalid")
+            if (type(value) is int and abs(value) > SAFE_INT) or (
+                isinstance(value, float) and not math.isfinite(value)
+            ):
+                raise ValueError("solver parameter is outside the supported numeric range")
         return values
 
 
@@ -178,6 +241,8 @@ def experiment_command(config: ExperimentConfig, runs_dir: Path) -> str:
         ",".join(map(str, benchmark.threads)),
         "--seed",
         ",".join(map(str, benchmark.seeds)),
+        "--repetitions",
+        str(benchmark.repetitions),
         "--time-limit",
         str(benchmark.time_limit),
         "--wall-limit",
