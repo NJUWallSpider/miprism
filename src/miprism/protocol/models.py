@@ -7,10 +7,12 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
+    TypeAdapter,
     field_validator,
 )
 
 VERSION = "1.0"
+CUSTOM_SUITE_VERSION = "1.1"
 FORMAT = "miprism.bundle"
 SAFE_INT = 2**53 - 1
 MAX_TASKS = 100_000
@@ -146,6 +148,18 @@ class Experiment(WireModel):
     producer: Software
     protocol_ref: BenchmarkProtocol | None
     task_count: Annotated[int, Field(gt=0, le=MAX_TASKS)]
+
+
+class CustomSuite(WireModel):
+    name: Annotated[Text, Field(max_length=80)]
+    manifest_digest: Digest
+
+
+class CustomSuiteExperiment(Experiment):
+    custom_suite: CustomSuite
+
+
+stored_experiment = TypeAdapter(Experiment | CustomSuiteExperiment)
 
 
 class CatalogRef(WireModel):
@@ -331,3 +345,7 @@ class Manifest(WireModel):
         if set(value) != set(PAYLOADS):
             raise ValueError("manifest must describe the six payload files")
         return value
+
+
+class CustomSuiteManifest(Manifest):
+    protocol_version: Literal["1.1"]

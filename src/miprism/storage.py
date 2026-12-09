@@ -19,6 +19,8 @@ from miprism.protocol.models import (
     CatalogRef,
     Configuration,
     ConfigurationBody,
+    CustomSuite,
+    CustomSuiteExperiment,
     Environment,
     Experiment,
     Instance,
@@ -27,8 +29,10 @@ from miprism.protocol.models import (
     Software,
     Solver,
     Task,
+    stored_experiment,
     timestamp,
 )
+from miprism.protocol.policy import custom_suite_digest
 from miprism.protocol.publish import Consent, Receipt
 
 STORE_VERSION = 1
@@ -203,6 +207,13 @@ def freeze(plan: Plan, experiment_id: str) -> tuple:
             uncompressed_bytes=source.bytes,
             catalog_refs=refs,
         )
+    if group_name := plan.config.instances.suite_name:
+        experiment = CustomSuiteExperiment(
+            **wire_data(experiment),
+            custom_suite=CustomSuite(
+                name=group_name, manifest_digest=custom_suite_digest(group_name, instances.values())
+            ),
+        )
     configurations = {}
     requests = {}
     tasks = []
@@ -354,7 +365,7 @@ class State:
 
     def experiment(self) -> tuple[str, Experiment]:
         name, payload = self.connection.execute("SELECT name, payload FROM experiment").fetchone()
-        return name, Experiment.model_validate_json(payload)
+        return name, stored_experiment.validate_json(payload)
 
     def plan(self) -> Plan:
         (payload,) = self.connection.execute("SELECT local_plan FROM experiment").fetchone()
@@ -453,7 +464,7 @@ class State:
 
     def snapshot(self, *, label: str | None = None) -> Snapshot:
         _, experiment = self.experiment()
-        experiment = Experiment.model_validate(wire_data(experiment) | {"label": label})
+        experiment = type(experiment).model_validate(wire_data(experiment) | {"label": label})
         return Snapshot(
             experiment,
             tuple(

@@ -323,6 +323,7 @@ def run(
     instances: Annotated[
         Path | None, typer.Option(help="Custom .mps/.mps.gz file or directory")
     ] = None,
+    suite_name: Annotated[str | None, typer.Option(help="Name of the custom instance group")] = None,
     solver: Annotated[str | None, typer.Option(help="Comma-separated solver names")] = None,
     threads: Annotated[str | None, typer.Option(help="Comma-separated thread counts")] = None,
     seed: Annotated[str | None, typer.Option(help="Comma-separated random seeds")] = None,
@@ -352,6 +353,7 @@ def run(
         suite,
         suite_path,
         instances,
+        suite_name,
         solver,
         threads,
         seed,
@@ -394,6 +396,8 @@ def run(
                 raise MiprismError(
                     "Use --instances for custom models, or --suite with --suite-path."
                 )
+            if instances is not None and suite_name is None and tui:
+                suite_name = typer.prompt("Custom suite name")
             names = values_from_csv(solver if solver is not None else "highs")
             if param and len(names) != 1:
                 raise MiprismError(
@@ -411,9 +415,10 @@ def run(
                 "relative_gap": gap,
             }
             config = ExperimentConfig(
-                name=name or suite or "custom",
+                name=name or suite or suite_name or "custom",
                 instances=InstanceConfig(
-                    suite=suite, path=str(source) if source is not None else None
+                    suite=suite, path=str(source) if source is not None else None,
+                    suite_name=suite_name,
                 ),
                 benchmark=BenchmarkConfig(
                     **{key: value for key, value in benchmark_options.items() if value is not None}

@@ -17,7 +17,7 @@ from miprism.config import resolve_runs_dir
 from miprism.experiments import experiment_path, experiments, pack_experiment
 from miprism.protocol.bundle import BundleError, validate_bundle
 from miprism.protocol.canonical import canonical
-from miprism.protocol.models import timestamp
+from miprism.protocol.models import CustomSuiteExperiment, timestamp
 from miprism.protocol.publish import Client, Consent, PublishError, Receipt, origin_for
 
 DEFAULT_SERVER = "https://118.195.234.214"
@@ -224,6 +224,8 @@ def publish(
             raise PublishError("Publication requires a public bundle with a terminal attempt.")
         client = make_client(server)
         account = client.account()
+        if isinstance(snapshot.experiment, CustomSuiteExperiment):
+            typer.echo(f"Custom suite · {snapshot.experiment.custom_suite.name}", err=True)
         typer.echo(
             f"{bundle.bundle_id}\n"
             f"{len(snapshot.tasks)} planned · {len(snapshot.runs)} attempts · "

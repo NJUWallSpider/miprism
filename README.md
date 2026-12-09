@@ -67,7 +67,7 @@ miprism export "$miprism_run_dir" --format csv --all-attempts
 
 `--container` 启用 BenchExec namespaces，需要主机提供相应的命名空间和 overlay 支持。可以先用 `miprism doctor --container` 验证。网络许可证通常应使用默认的非容器执行模式。
 
-## 离线分享 MBP 1.0
+## 离线分享 MBP
 
 ```bash
 miprism pack --latest
@@ -78,13 +78,19 @@ miprism validate ~/experiment.miprism.zip --json
 
 打包包含完整计划、已终结的所有尝试及其会话环境。默认写入实验的 `bundles/`，相同内容的快照使用相同的 Bundle ID。正在运行的实验可以先用 `Ctrl+C` 停止并保存，再打包。无终端时请指定实验或传 `--latest`。
 
-`public` 是默认配置，支持已登记的标准套件和 HiGHS、SCIP，应用公开参数白名单。可在首次公开打包时用 `--public-label` 写入公开名称。自定义算例和 Gurobi 结果使用 `private`，自定义算例在包内以内容哈希生成的名称标识。两种包都排除模型原文件、路径、日志和凭证。打包、查看和校验均在本机完成。
+`public` 是默认配置，支持标准套件和命名的自定义算例组上的 HiGHS、SCIP 结果。可在首次公开打包时用 `--public-label` 写入实验公开名称。旧的未命名自定义实验及 Gurobi 结果可用 `private` 打包。自定义算例在包内以内容哈希生成的名称标识。两种包都排除模型原文件、路径、日志和凭证。
 
-交换模型与 [MBP 1.0 JSON Schema](src/miprism/protocol/schemas/1.0/mbp.schema.json) 随 wheel 分发。另有可用于校验器对接的[合成测试包](src/miprism/protocol/conformance/synthetic-private.miprism.zip)。
+标准套件继续使用 [MBP 1.0](src/miprism/protocol/schemas/1.0/mbp.schema.json)，命名自定义算例组使用 [MBP 1.1](src/miprism/protocol/schemas/1.1/mbp.schema.json)。JSON Schema 与[合成测试包](src/miprism/protocol/conformance/synthetic-private.miprism.zip)随 wheel 分发。
 
 网站接入可直接复用 `miprism.protocol.bundle.validate_bundle`。Bundle ID 是 `manifest.json` 规范字节的 SHA-256，ZIP 压缩方式和条目顺序可变。发布契约以 `POST /api/v1/bundles` 接收公开 ZIP，以 `Idempotency-Key` 传递 Bundle ID，再通过 `GET /api/v1/bundles/{bundle_id}` 查询回执。合成包用于验证交换格式，发布接口使用按账号隔离的本地模拟服务测试。
 
 ## 发布到 Community Benchmarks
+
+在交互界面选择自定义算例路径时填写算例组名称。脚本使用 `--suite-name`，TOML 使用 `[instances]` 下的 `suite_name`。上传审核通过后可在网站的 Suite 筛选中找到该组。
+
+```bash
+miprism run --instances ./models --suite-name 'Lab models' --solver highs --no-tui
+```
 
 受邀后，在网站的 [Account 页面](https://118.195.234.214/account) 创建 publish token。
 安装可选的 `publish` extra 可使用系统凭证库。CLI 也支持权限为 0600 的本机凭证文件，

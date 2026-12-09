@@ -349,6 +349,7 @@ class ConfigureScreen(Screen):
             )
             with Vertical(id="custom-path"):
                 yield Input(placeholder="输入 .mps/.mps.gz 文件或目录", id="instances")
+                yield Input(placeholder="输入算例组名称（必填）", id="custom-suite-name")
             with Grid(id="settings"):
                 for name, label, value in self.FIELDS:
                     with Vertical():
@@ -394,14 +395,16 @@ class ConfigureScreen(Screen):
         if self.preparing:
             return
         suite = self.query_one("#suite", Select).value
+        suite_name = self.value("custom-suite-name") if suite == "custom" else None
         names = self.query_one("#solvers", SelectionList).selected
         try:
             config = ExperimentConfig(
-                name=str(suite),
+                name=suite_name or str(suite),
                 solvers=tuple(SolverConfig(name=name) for name in names),
                 instances=InstanceConfig(
                     suite=None if suite == "custom" else suite,
                     path=self.value("instances") if suite == "custom" else None,
+                    suite_name=suite_name,
                 ),
                 benchmark=BenchmarkConfig(
                     threads=values_from_csv(self.value("threads")),

@@ -380,7 +380,7 @@ wheels = [
 
 [[package]]
 name = "miprism"
-version = "0.1.1"
+version = "0.1.2"
 source = { editable = "." }
 dependencies = [
     { name = "benchexec", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },

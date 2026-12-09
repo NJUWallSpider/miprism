@@ -1,11 +1,15 @@
 import hashlib
 import json
 import re
+import unicodedata
+from collections.abc import Iterable
 from functools import lru_cache
 from importlib.resources import files
 
+from miprism.protocol.canonical import canonical, digest
 from miprism.protocol.models import (
     Configuration,
+    CustomSuiteExperiment,
     Environment,
     Experiment,
     Instance,
@@ -96,6 +100,26 @@ def safe_text(*values: str | None) -> None:
         raise ValueError("exchange text contains a path, address or credential")
 
 
+def custom_suite_name(value: str) -> str:
+    name = unicodedata.normalize("NFC", value.strip())
+    if not name or len(name) > 80 or any(unicodedata.category(char).startswith("C") for char in name):
+        raise ValueError("enter a suite name of 1–80 printable characters")
+    if name.casefold() in PUBLIC_SUITES:
+        raise ValueError("choose a name distinct from the registered suites")
+    safe_text(name)
+    return name
+
+
+def custom_suite_digest(name: str, instances: Iterable[Instance]) -> str:
+    return digest(canonical({
+        "name": name,
+        "instances": [
+            {"instance_id": row.instance_id, "uncompressed_bytes": row.uncompressed_bytes}
+            for row in sorted(instances, key=lambda item: item.instance_id)
+        ],
+    }))
+
+
 def parameters_safe(solver: str, parameters: Parameters, *, public: bool) -> None:
     for parameter, value in parameters.items():
         name = parameter.lower().replace("_", "") if solver == "gurobi" else parameter
@@ -142,6 +166,9 @@ def check_experiment(value: Experiment) -> None:
     safe_text(value.label, value.producer.name, value.producer.version)
     if value.protocol_ref is not None:
         safe_text(value.protocol_ref.version)
+    if isinstance(value, CustomSuiteExperiment):
+        if custom_suite_name(value.custom_suite.name) != value.custom_suite.name:
+            raise ValueError("custom suite name must be normalized")
 
 
 def check_instance(value: Instance, *, public: bool) -> None:

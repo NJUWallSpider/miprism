@@ -146,6 +146,8 @@ def create_plan(
     *,
     cancelled: Callable[[], bool] = lambda: False,
 ) -> tuple[Plan, ResolvedSuite]:
+    if config.instances.suite is None and config.instances.suite_name is None:
+        raise MiprismError("Custom instances require a suite name. Use --suite-name or instances.suite_name in TOML.")
     check_budget(config, hardware)
     if resolved is None:
         resolved = resolve(config.instances, cancelled=cancelled)
@@ -159,7 +161,7 @@ def create_plan(
     )
     if count > MAX_TASKS:
         raise MiprismError(
-            f"Experiment has {count:,} tasks; MBP 1.0 supports at most {MAX_TASKS:,}."
+            f"Experiment has {count:,} tasks; MBP supports at most {MAX_TASKS:,}."
         )
     solvers, combinations = validate_solvers(config, cancelled)
     if config.instances.suite != "smoke":

@@ -20,7 +20,13 @@ from miprism.experiments import pack_experiment
 from miprism.planner import create_plan
 from miprism.protocol import bundle as protocol
 from miprism.protocol.canonical import canonical, configure
-from miprism.protocol.models import ConfigurationBody, Manifest
+from miprism.protocol.models import (
+    ConfigurationBody,
+    CustomSuiteExperiment,
+    CustomSuiteManifest,
+    Experiment,
+    Manifest,
+)
 from miprism.solvers import SolverInfo
 from miprism.storage import create_experiment, open_state
 
@@ -57,6 +63,17 @@ def test_design_fixture_and_schema_ship_unchanged(tmp_path):
     ]
     _, generated = models_json_schema(models, title="Benchmark Bundle Protocol 1.0")
     saved = json.loads(PACKAGE.joinpath("schemas/1.0/mbp.schema.json").read_bytes())
+    assert saved["$defs"] == generated["$defs"]
+
+
+def test_custom_suite_schema_matches_models():
+    models = [
+        (CustomSuiteManifest, "validation"),
+        *((CustomSuiteExperiment if model is Experiment else model, "validation")
+          for model, _ in protocol.ROWS.values()),
+    ]
+    _, generated = models_json_schema(models, title="Benchmark Bundle Protocol 1.1")
+    saved = json.loads(PACKAGE.joinpath("schemas/1.1/mbp.schema.json").read_bytes())
     assert saved["$defs"] == generated["$defs"]
 
 
@@ -195,7 +212,7 @@ def test_private_custom_package_preserves_mps_identity_across_gzip(tmp_path, har
         path.write_bytes(gzip.compress(data, mtime=index))
         plan, _ = create_plan(
             ExperimentConfig(
-                instances=InstanceConfig(path=str(path)),
+                instances=InstanceConfig(path=str(path), suite_name="Local model group"),
                 solvers=(SolverConfig(name="gurobi"),),
             ),
             hardware,
@@ -215,6 +232,41 @@ def test_private_custom_package_preserves_mps_identity_across_gzip(tmp_path, har
                 str(path).encode() not in package.read(filename) for filename in package.namelist()
             )
     assert identities[0] == identities[1]
+
+
+def test_named_custom_suite_packs_for_publication(tmp_path, hardware, monkeypatch):
+    monkeypatch.setattr(
+        "miprism.planner.inspect_solver",
+        lambda request: SolverInfo(name=request.solver.name, version="1.16.1", available=True),
+    )
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "dev-state"))
+    model = tmp_path / "private-filename.mps"
+    model.write_bytes(b"NAME SAMPLE\nROWS\n N OBJ\nENDATA\n")
+    solvers = (SolverConfig(name="highs"),)
+    unnamed = ExperimentConfig(instances=InstanceConfig(path=str(model)), solvers=solvers)
+    with pytest.raises(MiprismError, match="require a suite name"):
+        create_plan(unnamed, hardware)
+    named = ExperimentConfig(
+        instances=InstanceConfig(path=str(model), suite_name="  实验一组  "), solvers=solvers,
+    )
+    plan, _ = create_plan(named, hardware)
+    folder = create_experiment(tmp_path / "results", plan)
+    target, identity = pack_experiment(folder)
+    bundle = protocol.validate_bundle(target)
+    assert bundle.bundle_id == identity
+    assert bundle.manifest.protocol_version == "1.1"
+    assert bundle.manifest.profile == "public"
+    snapshot = bundle.snapshot
+    assert snapshot.experiment.custom_suite.name == "实验一组"
+    assert not snapshot.instances[0].catalog_refs
+    with zipfile.ZipFile(target) as package:
+        assert all(model.name.encode() not in package.read(name) for name in package.namelist())
+    frozen = snapshot.experiment
+    modified = frozen.model_copy(update={
+        "custom_suite": frozen.custom_suite.model_copy(update={"name": "Another group"}),
+    })
+    with pytest.raises(protocol.BundleError, match="suite manifest digest differs"):
+        protocol.write_bundle(tmp_path / "bad.zip", replace(snapshot, experiment=modified), "public")
 
 
 def test_pack_uses_controller_lock_and_rejects_unfinalized_attempt(smoke_store, environment):

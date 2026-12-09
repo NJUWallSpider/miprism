@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from miprism.common import MiprismError, atomic_write, file_lock
 from miprism.protocol.models import MAX_TASKS, SAFE_INT
-from miprism.protocol.policy import SENSITIVE_NAME
+from miprism.protocol.policy import SENSITIVE_NAME, custom_suite_name
 
 SolverName = Literal["highs", "gurobi", "scip"]
 SolverValue = bool | int | float | str
@@ -101,6 +101,12 @@ def format_bytes(size: int) -> str:
 class InstanceConfig(Model):
     suite: SuiteName | None = None
     path: str | None = Field(default=None, min_length=1)
+    suite_name: str | None = None
+
+    @field_validator("suite_name")
+    @classmethod
+    def normalize_suite_name(cls, value: str | None) -> str | None:
+        return custom_suite_name(value) if value is not None else None
 
     @model_validator(mode="after")
     def check_source(self) -> "InstanceConfig":
@@ -108,6 +114,8 @@ class InstanceConfig(Model):
             raise ValueError("specify a built-in suite or a local instances path")
         if self.suite == "smoke" and self.path is not None:
             raise ValueError("smoke uses the five models included with miprism")
+        if self.suite is not None and self.suite_name is not None:
+            raise ValueError("suite_name is reserved for custom instances")
         return self
 
 
@@ -234,6 +242,8 @@ def experiment_command(config: ExperimentConfig, runs_dir: Path) -> str:
         arguments += ["--suite", source.suite]
     if source.path:
         arguments += ["--suite-path" if source.suite else "--instances", source.path]
+    if source.suite_name:
+        arguments += ["--suite-name", source.suite_name]
     arguments += [
         "--solver",
         ",".join(solver.name for solver in config.solvers),

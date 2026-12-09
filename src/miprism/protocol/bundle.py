@@ -15,6 +15,7 @@ from pydantic import ValidationError
 from miprism.protocol import policy
 from miprism.protocol.canonical import canonical, digest, read_canonical, wire_data
 from miprism.protocol.models import (
+    CUSTOM_SUITE_VERSION,
     ENGINE_REASONS,
     ERROR_CODES,
     EXTERNAL_OUTCOMES,
@@ -25,6 +26,8 @@ from miprism.protocol.models import (
     PAYLOADS,
     VERSION,
     Configuration,
+    CustomSuiteExperiment,
+    CustomSuiteManifest,
     Environment,
     Experiment,
     FileInfo,
@@ -249,6 +252,7 @@ def validate_run(run: Run, config: Configuration, environment: Environment, line
 
 def _validate_snapshot(snapshot: Snapshot, profile: Profile | None) -> None:
     public = profile == "public"
+    custom = isinstance(snapshot.experiment, CustomSuiteExperiment)
     if profile is not None:
         check_policy("experiment.json", 1, policy.check_experiment, snapshot.experiment)
     if len(snapshot.tasks) != snapshot.experiment.task_count:
@@ -256,6 +260,10 @@ def _validate_snapshot(snapshot: Snapshot, profile: Profile | None) -> None:
             "experiment.json", 1, "/task_count", "the declared plan count differs from tasks.jsonl"
         )
     instances = index_sorted(snapshot.instances, lambda row: row.instance_id, "instances.jsonl")
+    if custom:
+        suite = snapshot.experiment.custom_suite
+        if suite.manifest_digest != policy.custom_suite_digest(suite.name, snapshot.instances):
+            raise failure("experiment.json", 1, "/custom_suite/manifest_digest", "suite manifest digest differs")
     configurations = index_sorted(
         snapshot.configurations, lambda row: row.config_id, "configurations.jsonl"
     )
@@ -265,8 +273,10 @@ def _validate_snapshot(snapshot: Snapshot, profile: Profile | None) -> None:
     for line, row in enumerate(snapshot.instances, 1):
         if len({canonical(ref) for ref in row.catalog_refs}) != len(row.catalog_refs):
             raise failure("instances.jsonl", line, "/catalog_refs", "repeated catalog reference")
+        if custom and (row.catalog_refs or row.name != f"custom-{row.instance_id[7:19]}"):
+            raise failure("instances.jsonl", line, "", "custom instances must use their content IDs")
         if profile is not None:
-            check_policy("instances.jsonl", line, policy.check_instance, row, public=public)
+            check_policy("instances.jsonl", line, policy.check_instance, row, public=public and not custom)
     for line, row in enumerate(snapshot.configurations, 1):
         if digest(canonical(row.model_dump(mode="json", exclude={"config_id"}))) != row.config_id:
             raise failure(
@@ -294,6 +304,8 @@ def _validate_snapshot(snapshot: Snapshot, profile: Profile | None) -> None:
         if profile is not None:
             check_policy("environments.jsonl", line, policy.check_environment, row)
     repetitions = defaultdict(set)
+    if custom and set(instances) != {task.instance_id for task in snapshot.tasks}:
+        raise failure("instances.jsonl", 1, "", "custom suite membership must match the task plan")
     for line, task in enumerate(snapshot.tasks, 1):
         if task.task_id != line:
             raise failure("tasks.jsonl", line, "/task_id", "task IDs must be consecutive from 1")
@@ -339,9 +351,10 @@ def evaluate_policy(snapshot: Snapshot, profile: Profile, *, version: int = poli
     if version != policy.POLICY_VERSION:
         raise BundleError("policy", "unsupported exchange policy version")
     public = profile == "public"
+    registered = public and not isinstance(snapshot.experiment, CustomSuiteExperiment)
     check_policy("experiment.json", 1, policy.check_experiment, snapshot.experiment)
     for line, row in enumerate(snapshot.instances, 1):
-        check_policy("instances.jsonl", line, policy.check_instance, row, public=public)
+        check_policy("instances.jsonl", line, policy.check_instance, row, public=registered)
     for line, row in enumerate(snapshot.configurations, 1):
         check_policy("configurations.jsonl", line, policy.check_configuration, row, public=public)
     for line, row in enumerate(snapshot.environments, 1):
@@ -362,13 +375,16 @@ def parse_object(data: bytes, cls: type[WireModel], filename: str, line: int) ->
     except (ValueError, RecursionError, UnicodeError) as exc:
         message = str(exc) if type(exc) is ValueError else "invalid or out-of-range canonical JSON"
         raise BundleError("encoding", message, file=filename, line=line) from None
-    if cls is Manifest and parsed.get("protocol_version") != VERSION:
-        raise BundleError(
-            "version",
-            "unsupported MBP protocol version",
-            file=filename,
-            pointer="/protocol_version",
-        )
+    if cls is Manifest:
+        if parsed.get("protocol_version") == CUSTOM_SUITE_VERSION:
+            cls = CustomSuiteManifest
+        elif parsed.get("protocol_version") != VERSION:
+            raise BundleError(
+                "version",
+                "unsupported MBP protocol version",
+                file=filename,
+                pointer="/protocol_version",
+            )
     try:
         return cls.model_validate(parsed)
     except ValidationError as exc:
@@ -461,6 +477,8 @@ def _read_bundle(path: Path | bytes, *, limits: BundleLimits, legacy_policy: boo
             )
             payloads = []
             for name, (model, limit) in ROWS.items():
+                if model is Experiment and isinstance(manifest, CustomSuiteManifest):
+                    model = CustomSuiteExperiment
                 if name in {"environments.jsonl", "runs.jsonl"}:
                     limit = min(limit, limits.runs)
                 elif name != "experiment.json":
@@ -530,9 +548,10 @@ def write_bundle(path: Path, snapshot: Snapshot, profile: Profile) -> str:
                     checksum.update(data)
                     size += len(data)
             infos[name] = FileInfo(sha256=checksum.hexdigest(), bytes=size, records=len(rows))
-        manifest = Manifest(
+        manifest_type = CustomSuiteManifest if isinstance(snapshot.experiment, CustomSuiteExperiment) else Manifest
+        manifest = manifest_type(
             format=FORMAT,
-            protocol_version=VERSION,
+            protocol_version=CUSTOM_SUITE_VERSION if manifest_type is CustomSuiteManifest else VERSION,
             profile=profile,
             experiment_id=snapshot.experiment.experiment_id,
             files=infos,
